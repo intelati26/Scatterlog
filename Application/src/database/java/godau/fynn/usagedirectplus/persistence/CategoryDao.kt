@@ -43,6 +43,17 @@ abstract class CategoryDao {
     )
     abstract fun getApps(): List<CategorizedApp>
 
+    /** Usage of the apps in one category, or in none if null. The category of the result is the id of the app. */
+    @Query(
+        "SELECT usageStats.day AS day, usageStats.appId AS categoryId, SUM(usageStats.timeUsed) AS timeUsed " +
+            "FROM usageStats " +
+            "LEFT JOIN appCategories ON appCategories.appId = usageStats.appId " +
+            "WHERE usageStats.hidden = 0 AND appCategories.categoryId IS :categoryId " +
+            "GROUP BY usageStats.day, usageStats.appId " +
+            "ORDER BY usageStats.day"
+    )
+    abstract fun getAppUsage(categoryId: Long?): List<CategoryDay>
+
     @Query("SELECT * FROM categoryLimits")
     abstract fun getLimits(): List<StoredCategoryLimit>
 
@@ -67,6 +78,17 @@ abstract class CategoryDao {
         clearAssignments(categoryId)
         assign(appIds.map { StoredAppCategory(it, categoryId) })
     }
+
+    /** Puts these apps into one category, or into none if null, leaving all others where they are. */
+    @Transaction
+    open fun moveApps(appIds: List<Long>, categoryId: Long?) {
+        // SQLite limits how many values one statement can take
+        for (part in appIds.chunked(500)) unassign(part)
+        if (categoryId != null) assign(appIds.map { StoredAppCategory(it, categoryId) })
+    }
+
+    @Query("DELETE FROM appCategories WHERE appId IN (:appIds)")
+    protected abstract fun unassign(appIds: List<Long>)
 
     /** Deletes only the grouping. Usage history is untouched and falls back to "Others". */
     @Transaction

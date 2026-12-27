@@ -11,6 +11,7 @@ ScatterLog is a modified version of [UsageDirectPlus](https://github.com/aahmoza
 Added in ScatterLog (since December 2026):
 
 - Your own app categories, with today's split and their history by day, week or month as percentages, lines or bars
+- Usage by category with the apps in it, and by time of day with a heatmap of the week
 - Choose which categories a chart shows, and compare one with its daily limit
 - Daily limits per category, with a popup over the app you are using once you reach one
 - Optional bedtime reminder on the evenings you choose, shown while you are using the phone

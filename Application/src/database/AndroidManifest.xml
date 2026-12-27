@@ -50,6 +50,12 @@
             android:label="@string/category_title" />
 
         <activity
+            android:name=".category.AppCategoriesActivity"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|uiMode|screenSize|smallestScreenSize"
+            android:parentActivityName=".category.CategoryActivity"
+            android:label="@string/section_app_categories" />
+
+        <activity
             android:name=".category.ManageCategoriesActivity"
             android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|uiMode|screenSize|smallestScreenSize"
             android:parentActivityName=".category.CategoryActivity"

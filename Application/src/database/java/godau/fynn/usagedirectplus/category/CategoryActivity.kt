@@ -3,209 +3,434 @@
 
 package godau.fynn.usagedirectplus.category
 
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.os.Bundle
 import android.text.format.DateFormat
-import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.color.MaterialColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.tabs.TabLayout
 import godau.fynn.usagedirectplus.R
 import godau.fynn.usagedirectplus.databinding.ActivityCategoriesBinding
 import godau.fynn.usagedirectplus.databinding.RowCategoryBinding
+import godau.fynn.usagedirectplus.limit.PopupPermission
+import godau.fynn.usagedirectplus.persistence.CategorizedApp
 import godau.fynn.usagedirectplus.persistence.HistoryDatabase
 import godau.fynn.usagedirectplus.persistence.StoredCategory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.time.temporal.WeekFields
 import java.util.Locale
 
-/** Today's usage by category, and how the categories developed by day, week or month. */
+/** Shows the [Section]s of the sidebar that chart usage: by period, by category and by time of day. */
 class CategoryActivity : AppCompatActivity() {
 
     private class Data(
         val categories: List<StoredCategory>,
         val limits: Map<Long, Int>,
+        val apps: List<CategorizedApp>,
+        val hiddenApps: Set<String>,
+        val firstDay: Long,
         val today: CategoryHistory,
         val history: Map<Granularity, CategoryHistory>
     )
 
+    /** One line or bar, which is a category or, in [Section.CATEGORY], an app. */
+    private class Entry(val id: Long?, val name: String, val color: Int) {
+        val key get() = id ?: OTHERS
+    }
+
+    /** What has to be loaded for the category or period on display. */
+    private class AppData(val entries: List<Entry>, val history: Map<Granularity, CategoryHistory>)
+
     private lateinit var binding: ActivityCategoriesBinding
+    private lateinit var sidebar: Sidebar
+    private val popupPermission = PopupPermission(this)
+    private val firstDayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek
+
     private var data: Data? = null
-    private var granularity = Granularity.WEEK
+    private var appData: AppData? = null
+    private var hourly: HourlyUsage? = null
+    private var loading: Job? = null
+
+    private var section = Section.TODAY
+    /** For the sections that do not come with their own. */
+    private var chosenGranularity = Granularity.WEEK
+    private val granularity get() = section.granularity ?: chosenGranularity
     private var period = 0
+    private var hour = ALL_HOURS
+    private var categoryId: Long? = null
     private var hasHighlight = false
     private var highlightedId: Long? = null
-    /** Lines the user switched off. Everything else is shown, including new categories. */
-    private var hiddenLines: Set<Long> = emptySet()
+    /** Categories the user switched off. Everything else is shown, including new categories. */
+    private var hiddenCategories: Set<Long> = emptySet()
+    private var hiddenApps: Set<Long> = emptySet()
+    private val hiddenLines get() = if (section == Section.CATEGORY) hiddenApps else hiddenCategories
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityCategoriesBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        sidebar = Sidebar(this, popupPermission) {
+            if (it == Section.APPS || it.isSetting) false
+            else {
+                open(it)
+                true
+            }
+        }
 
-        granularity = Granularity.values().firstOrNull { it.name == preferences().getString("granularity", null) }
+        val preferences = preferences()
+        chosenGranularity = Granularity.values().firstOrNull { it.name == preferences.getString("granularity", null) }
             ?: Granularity.WEEK
-        hiddenLines = preferences().getStringSet("hiddenLines", emptySet()).orEmpty().map { it.toLong() }.toSet()
+        hiddenCategories = preferences.getStringSet("hiddenLines", emptySet()).orEmpty().map { it.toLong() }.toSet()
 
-        for (title in intArrayOf(
-            R.string.category_today, R.string.category_percentage, R.string.category_line, R.string.category_bars
-        )) binding.tabs.addTab(binding.tabs.newTab().setText(title))
+        for (title in intArrayOf(R.string.category_percentage, R.string.category_line, R.string.category_bars)) {
+            binding.tabs.addTab(binding.tabs.newTab().setText(title), false)
+        }
+        binding.tabs.getTabAt(preferences.getInt("chart", 1))?.select()
         binding.tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-            override fun onTabSelected(tab: TabLayout.Tab) = render()
+            override fun onTabSelected(tab: TabLayout.Tab) {
+                preferences().edit().putInt("chart", tab.position).apply()
+                render()
+            }
             override fun onTabUnselected(tab: TabLayout.Tab) = Unit
             override fun onTabReselected(tab: TabLayout.Tab) = Unit
         })
+
         val buttons = mapOf(binding.day.id to Granularity.DAY, binding.week.id to Granularity.WEEK, binding.month.id to Granularity.MONTH)
-        binding.granularity.check(buttons.entries.first { it.value == granularity }.key)
+        binding.granularity.check(buttons.entries.first { it.value == chosenGranularity }.key)
         binding.granularity.addOnButtonCheckedListener { _, id, checked ->
             if (checked) {
-                granularity = buttons.getValue(id)
-                preferences().edit().putString("granularity", granularity.name).apply()
+                chosenGranularity = buttons.getValue(id)
+                preferences().edit().putString("granularity", chosenGranularity.name).apply()
                 selectLatest()
-                render()
+                reload()
             }
         }
+        binding.category.setOnClickListener { chooseCategory() }
         binding.allLines.setOnClickListener {
-            hide(if (hiddenLines.isEmpty()) data?.categories.orEmpty().map { it.id }.toSet() + OTHERS else emptySet())
+            hide(if (hiddenLines.isEmpty()) entries().map { it.key }.toSet() else emptySet())
         }
-        binding.chart.onPeriodSelected = { period = it; render() }
-        binding.manage.setOnClickListener { openManage() }
+        binding.chart.onPeriodSelected = {
+            if (section == Section.TIME_OF_DAY) {
+                hour = if (hour == it) ALL_HOURS else it
+                render()
+            } else moveTo(it)
+        }
+        binding.previous.setOnClickListener { moveTo(period - 1) }
+        binding.next.setOnClickListener { moveTo(period + 1) }
+        binding.manage.setOnClickListener { sidebar.select(Section.MANAGE) }
+
+        section = sectionOf(intent)
+        sidebar.mark(section)
+        setTitle(section.title)
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        open(sectionOf(intent))
+    }
+
+    private fun sectionOf(intent: Intent) =
+        Section.values().firstOrNull { it.name == intent.getStringExtra(EXTRA_SECTION) } ?: Section.TODAY
 
     override fun onStart() {
         super.onStart()
         lifecycleScope.launch {
             data = withContext(Dispatchers.IO) {
-                val database = HistoryDatabase.get(this@CategoryActivity)
-                try {
+                withDatabase { database ->
                     val today = LocalDate.now()
                     val dao = database.getCategoryDao()
                     val usage = dao.getUsage(Long.MIN_VALUE, today.toEpochDay())
-                    val firstDayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek
                     Data(
                         dao.getCategories(), dao.getLimits().associate { it.categoryId to it.limitMinutes },
+                        dao.getApps(), database.getUsageStatsDao().getHiddenApps().toSet(),
+                        usage.minOfOrNull { it.day } ?: today.toEpochDay(),
                         CategoryHistory.singleDay(today, usage),
                         Granularity.values().associateWith { CategoryHistory.of(usage, it, today, firstDayOfWeek) }
                     )
-                } finally {
-                    database.close()
                 }
             }
+            val categories = data!!.categories
+            if (categories.none { it.id == categoryId }) categoryId = categories.firstOrNull()?.id
             selectLatest()
-            render()
+            reload()
         }
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem) =
+        sidebar.onOptionsItemSelected(item) || super.onOptionsItemSelected(item)
+
+    private fun open(section: Section) {
+        this.section = section
+        sidebar.mark(section)
+        setTitle(section.title)
+        hasHighlight = false
+        hour = ALL_HOURS
+        selectLatest()
+        reload()
     }
 
     private fun selectLatest() {
         period = data?.history?.get(granularity)?.periods?.lastIndex?.coerceAtLeast(0) ?: 0
     }
 
+    private fun moveTo(index: Int) {
+        val periods = data?.history?.get(granularity)?.periods ?: return
+        if (index !in periods.indices) return
+        period = index
+        if (section == Section.TIME_OF_DAY) reload() else render()
+    }
+
+    private fun chooseCategory() {
+        val data = data ?: return
+        val choices = data.categories.map { it.id as Long? to it.name } + (null to getString(R.string.category_others))
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.section_category)
+            .setItems(choices.map { it.second }.toTypedArray()) { _, which ->
+                categoryId = choices[which].first
+                hasHighlight = false
+                hiddenApps = emptySet()
+                reload()
+            }
+            .show()
+    }
+
+    /** Loads what the section needs beyond [data], keeping the old content until then. */
+    private fun reload() {
+        val data = data ?: return
+        loading?.cancel()
+        loading = lifecycleScope.launch {
+            when (section) {
+                Section.CATEGORY -> appData = withContext(Dispatchers.IO) { loadApps(data, categoryId) }
+                Section.TIME_OF_DAY -> {
+                    val period = data.history.getValue(granularity).periods.getOrNull(period)
+                    hourly = period?.let { withContext(Dispatchers.IO) { loadHours(data, it) } }
+                }
+                else -> Unit
+            }
+            render()
+        }
+    }
+
+    private fun loadApps(data: Data, categoryId: Long?): AppData {
+        val usage = withDatabase { it.getCategoryDao().getAppUsage(categoryId) }
+        val totals = usage.groupingBy { it.categoryId }.fold(0L) { sum, day -> sum + day.timeUsed }
+        val top = totals.entries.filter { it.value > 0 }.sortedByDescending { it.value }.take(MAX_APPS).map { it.key }
+        val packages = data.apps.associate { it.appId to it.applicationId }
+        val palette = resources.getIntArray(R.array.category_palette)
+        val entries = top.mapIndexed { i, id -> Entry(id, label(packages[id].orEmpty()), palette[i % palette.size]) }
+        val others = if (totals.size > top.size) listOf(Entry(null, getString(R.string.category_other_apps), outline())) else emptyList()
+        val grouped = usage.map { if (it.categoryId in top) it else it.copy(categoryId = null) }
+        val today = LocalDate.now()
+        return AppData(entries + others, Granularity.values().associateWith {
+            if (usage.isEmpty()) CategoryHistory(emptyList(), emptyList())
+            else CategoryHistory.of(grouped, it, today, firstDayOfWeek, data.firstDay)
+        })
+    }
+
+    private fun loadHours(data: Data, period: Period): HourlyUsage {
+        val zone = ZoneId.systemDefault()
+        val categoryOf = data.apps.associate { it.applicationId to it.categoryId }
+        val intervals = withDatabase {
+            it.getUsageIntervalDao().getByTimeRange(
+                period.start.atStartOfDay(zone).toInstant().toEpochMilli(),
+                period.end.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            )
+        }.filter { it.applicationId !in data.hiddenApps }
+        return HourlyUsage.of(intervals, period, LocalDate.ofEpochDay(data.firstDay), zone) { categoryOf[it] }
+    }
+
+    private fun <T> withDatabase(action: (HistoryDatabase) -> T): T {
+        val database = HistoryDatabase.get(this)
+        try {
+            return action(database)
+        } finally {
+            database.close()
+        }
+    }
+
+    private fun label(applicationId: String): String = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(applicationId, 0)).toString()
+    } catch (e: PackageManager.NameNotFoundException) {
+        applicationId
+    }
+
     private fun hide(lines: Set<Long>) {
-        hiddenLines = lines
-        preferences().edit().putStringSet("hiddenLines", lines.map { it.toString() }.toSet()).apply()
+        if (section == Section.CATEGORY) hiddenApps = lines
+        else {
+            hiddenCategories = lines
+            preferences().edit().putStringSet("hiddenLines", lines.map { it.toString() }.toSet()).apply()
+        }
         render()
     }
 
     private fun preferences() = getSharedPreferences("categoryCharts", MODE_PRIVATE)
 
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menu.add(0, MENU_MANAGE, 0, R.string.category_manage).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-        return true
-    }
+    private fun outline() = MaterialColors.getColor(binding.root, com.google.android.material.R.attr.colorOutline)
 
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId != MENU_MANAGE) return super.onOptionsItemSelected(item)
-        openManage()
-        return true
-    }
-
-    private fun openManage() = startActivity(Intent(this, ManageCategoriesActivity::class.java))
+    private fun entries(): List<Entry> =
+        if (section == Section.CATEGORY) appData?.entries.orEmpty()
+        else data?.categories.orEmpty().map { Entry(it.id, it.name, it.color) } +
+            // Others has no row in the database, so its usage is stored under null
+            Entry(null, getString(R.string.category_others), outline())
 
     private fun render() {
         val data = data ?: return
-        val mode = CategoryChartView.Mode.values()[binding.tabs.selectedTabPosition.coerceAtLeast(0)]
-        val isToday = mode == CategoryChartView.Mode.PIE
-        val history = if (isToday) data.today else data.history.getValue(granularity)
-        val index = if (isToday) 0 else period
+        val isToday = section == Section.TODAY
+        val isHours = section == Section.TIME_OF_DAY
+        val periods = data.history.getValue(granularity).periods
+        val mode = when {
+            isToday -> CategoryChartView.Mode.PIE
+            isHours -> CategoryChartView.Mode.BARS
+            else -> CHARTS[binding.tabs.selectedTabPosition.coerceAtLeast(0)]
+        }
+        val history = when (section) {
+            Section.TODAY -> data.today
+            Section.CATEGORY -> appData?.history?.get(granularity)
+            Section.TIME_OF_DAY -> hourly?.byHour()
+            else -> data.history.getValue(granularity)
+        } ?: CategoryHistory(emptyList(), emptyList())
+        val index = if (isToday) 0 else if (isHours) hour else period
+        val hasData = history.periods.isNotEmpty()
 
-        val others = StoredCategory(
-            OTHERS, getString(R.string.category_others),
-            MaterialColors.getColor(binding.root, com.google.android.material.R.attr.colorOutline), 0
-        )
-        // Others has no row in the database, so its usage is stored under null
-        val entries = data.categories.map { it.id as Long? to it } + (null to others)
-        val shown = if (isToday) entries else entries.filter { it.second.id !in hiddenLines }
-
-        val series = shown.map { (id, category) -> series(mode, history, id, category.color) }
+        val entries = entries()
+        val shown = if (isToday) entries else entries.filter { it.key !in hiddenLines }
+        val series = shown.map { series(mode, history, it) }
         val highlighted = if (hasHighlight) series.firstOrNull { it.id == highlightedId } else null
-        // The limit only means something next to the one line it belongs to
-        val limit = (highlighted ?: series.singleOrNull())?.id?.let(data.limits::get)
-            ?.takeIf { mode == CategoryChartView.Mode.HOURS }?.let { it / 60f }
+        val axis = when {
+            !hasData -> CategoryChartView.Axis(emptyList())
+            isToday -> CategoryChartView.Axis(listOf(""))
+            isHours -> CategoryChartView.Axis(hourLabels(), 24, allLabels = true)
+            else -> axis(history)
+        }
+        binding.chart.show(mode, series, axis, index, highlighted, limit(data, mode, series, highlighted))
 
-        val total = if (history.periods.isEmpty()) 0L else history.total(index)
-        binding.chart.show(mode, series, if (isToday) CategoryChartView.Axis(listOf("")) else axis(history), index, highlighted, limit)
-        binding.granularity.visibility = if (isToday) View.GONE else View.VISIBLE
-        binding.allLines.visibility = if (isToday || history.periods.isEmpty()) View.GONE else View.VISIBLE
-        binding.allLines.setText(if (hiddenLines.isEmpty()) R.string.category_hide_all else R.string.category_show_all)
+        val times = when {
+            !hasData -> emptyMap()
+            index == ALL_HOURS -> history.times.sumUp()
+            else -> history.times[index]
+        }
+        val total = times.values.sum()
+        showControls(isToday, isHours, periods.size, hasData)
+        binding.category.text = getString(
+            R.string.category_choose,
+            data.categories.firstOrNull { it.id == categoryId }?.name ?: getString(R.string.category_others)
+        )
         binding.empty.visibility = if (total == 0L) View.VISIBLE else View.GONE
         binding.manage.visibility = if (data.categories.isEmpty()) View.VISIBLE else View.GONE
-        binding.total.text = if (isToday || history.periods.isEmpty()) formatTime(total)
-            else getString(R.string.category_total, describe(history.periods[index]), formatTime(total))
-        val showAverage = !isToday && granularity != Granularity.DAY && total > 0
-        binding.average.visibility = if (showAverage) View.VISIBLE else View.GONE
-        if (showAverage) binding.average.text =
-            getString(R.string.category_per_day, formatTime(total / history.periods[index].days))
+        binding.total.text = if (isToday || periods.isEmpty()) formatTime(total)
+            else getString(R.string.category_total, describe(periods[period]), formatTime(total))
+        val note = when {
+            isHours && hour != ALL_HOURS -> getString(R.string.category_range, formatHour(hour), formatHour((hour + 1) % 24))
+            !isToday && granularity != Granularity.DAY && total > 0 ->
+                getString(R.string.category_per_day, formatTime(total / periods[period].days))
+            else -> null
+        }
+        binding.average.visibility = if (note != null) View.VISIBLE else View.GONE
+        binding.average.text = note
 
-        binding.list.removeAllViews()
-        if (history.periods.isEmpty()) return
-        for ((id, category) in entries.sortedByDescending { history.times[index][it.first] ?: 0L }) {
-            val time = history.times[index][id] ?: 0L
-            // A line needs its row to be switched on and off even if this period has nothing for it
-            if (time == 0L && (isToday || history.times.none { id in it })) continue
-            val row = RowCategoryBinding.inflate(layoutInflater, binding.list, true)
-            row.swatch.setBackgroundColor(category.color)
-            row.name.text = category.name
-            row.detail.text = getString(
-                R.string.category_share, history.share(index, id) * 100, formatTime(time)
+        showHeatmap(isHours && granularity != Granularity.DAY, highlighted)
+        showRows(entries, history, times, total, isToday)
+    }
+
+    private fun showControls(isToday: Boolean, isHours: Boolean, periodCount: Int, hasData: Boolean) {
+        fun visible(condition: Boolean) = if (condition) View.VISIBLE else View.GONE
+        binding.tabs.visibility = visible(!isToday && !isHours)
+        binding.category.visibility = visible(section == Section.CATEGORY)
+        binding.granularity.visibility = visible(section == Section.CATEGORY || isHours)
+        binding.allLines.visibility = visible(!isToday && hasData)
+        binding.allLines.setText(if (hiddenLines.isEmpty()) R.string.category_hide_all else R.string.category_show_all)
+        binding.previous.visibility = visible(!isToday)
+        binding.next.visibility = visible(!isToday)
+        binding.previous.isEnabled = period > 0
+        binding.next.isEnabled = period < periodCount - 1
+        binding.previous.alpha = if (binding.previous.isEnabled) 1f else 0.3f
+        binding.next.alpha = if (binding.next.isEnabled) 1f else 0.3f
+    }
+
+    /** A limit is per category and day, so it only means something next to that category's time. */
+    private fun limit(
+        data: Data, mode: CategoryChartView.Mode, series: List<CategoryChartView.Series>, highlighted: CategoryChartView.Series?
+    ): Float? {
+        val id = when {
+            section == Section.CATEGORY && mode == CategoryChartView.Mode.BARS -> categoryId
+            section.granularity != null && mode == CategoryChartView.Mode.HOURS -> (highlighted ?: series.singleOrNull())?.id
+            else -> null
+        }
+        return id?.let(data.limits::get)?.let { it / 60f }
+    }
+
+    private fun showHeatmap(visible: Boolean, highlighted: CategoryChartView.Series?) {
+        val hourly = hourly
+        binding.heatmap.visibility = if (visible && hourly != null) View.VISIBLE else View.GONE
+        if (!visible || hourly == null) return
+        val include: (Long?) -> Boolean =
+            if (highlighted != null) { id -> id == highlighted.id } else { id -> (id ?: OTHERS) !in hiddenCategories }
+        val rows = (0L..6L).map { firstDayOfWeek.plus(it) }.map { day ->
+            HeatmapView.Row(
+                day.getDisplayName(TextStyle.SHORT, Locale.getDefault()), (0..23).map { hourly.intensity(day, it, include) }
             )
-            val isShown = category.id !in hiddenLines
+        }
+        val color = highlighted?.color ?: MaterialColors.getColor(binding.root, androidx.appcompat.R.attr.colorAccent)
+        binding.heatmap.show(rows, hourLabels(), color)
+    }
+
+    private fun showRows(entries: List<Entry>, history: CategoryHistory, times: Map<Long?, Long>, total: Long, isToday: Boolean) {
+        binding.list.removeAllViews()
+        for (entry in entries.sortedByDescending { times[it.id] ?: 0L }) {
+            val time = times[entry.id] ?: 0L
+            // A line needs its row to be switched on and off even if this period has nothing for it
+            if (time == 0L && (isToday || history.times.none { entry.id in it })) continue
+            val row = RowCategoryBinding.inflate(layoutInflater, binding.list, true)
+            row.swatch.setBackgroundColor(entry.color)
+            row.name.text = entry.name
+            row.detail.text = getString(
+                R.string.category_share, if (total == 0L) 0f else time * 100f / total, formatTime(time)
+            )
+            val isShown = isToday || entry.key !in hiddenLines
             if (!isToday) {
                 row.shown.visibility = View.VISIBLE
-                row.shown.buttonTintList = ColorStateList.valueOf(category.color)
+                row.shown.buttonTintList = ColorStateList.valueOf(entry.color)
                 row.shown.isChecked = isShown
                 row.shown.jumpDrawablesToCurrentState() // the rows are new, not newly checked
-                row.shown.contentDescription = getString(R.string.category_show_line, category.name)
-                row.shown.setOnClickListener { hide(if (isShown) hiddenLines + category.id else hiddenLines - category.id) }
+                row.shown.contentDescription = getString(R.string.category_show_line, entry.name)
+                row.shown.setOnClickListener { hide(if (isShown) hiddenLines + entry.key else hiddenLines - entry.key) }
             }
-            val selected = hasHighlight && highlightedId == id && (isToday || isShown)
+            val selected = hasHighlight && highlightedId == entry.id && isShown
             row.root.isSelected = selected
             row.name.paint.isFakeBoldText = selected
             row.root.setOnClickListener {
                 hasHighlight = !selected
-                highlightedId = id
-                if (isToday || isShown) render() else hide(hiddenLines - category.id)
+                highlightedId = entry.id
+                if (isShown) render() else hide(hiddenLines - entry.key)
             }
         }
     }
 
-    private fun series(mode: CategoryChartView.Mode, history: CategoryHistory, id: Long?, color: Int): CategoryChartView.Series {
+    private fun series(mode: CategoryChartView.Mode, history: CategoryHistory, entry: Entry): CategoryChartView.Series {
         val isShare = mode == CategoryChartView.Mode.SHARE
         val value: CategoryHistory.(IntRange, Long?) -> Float =
-            if (isShare) { range, category -> share(range, category) }
-            else { range, category -> perDay(range, category) / 3_600_000f }
+            if (isShare) { range, id -> share(range, id) }
+            else { range, id -> perDay(range, id) / 3_600_000f }
         val isLine = isShare || mode == CategoryChartView.Mode.HOURS
         return CategoryChartView.Series(
-            id, color, history.periods.indices.map { history.value(it..it, id) },
+            entry.id, entry.color, history.periods.indices.map { history.value(it..it, entry.id) },
             // Single days jump around too much to show a trend
-            if (isLine && granularity == Granularity.DAY && history.periods.size > 2) history.smoothed(id, value) else null
+            if (isLine && granularity == Granularity.DAY && history.periods.size > 2) history.smoothed(entry.id, value) else null
         )
     }
 
@@ -221,6 +446,12 @@ class CategoryActivity : AppCompatActivity() {
         }
         return CategoryChartView.Axis(labels, visible, history.periods.lastOrNull()?.complete == false)
     }
+
+    /** One every six hours, the rest left empty. */
+    private fun hourLabels() = (0..23).map { if (it % 6 == 0) formatHour(it) else "" }
+
+    private fun formatHour(hour: Int): String = LocalTime.of(hour, 0)
+        .format(DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(this)) "HH:mm" else "h a"))
 
     private fun describe(period: Period): String = when (granularity) {
         Granularity.DAY -> period.start.format(localized("EEEMMMdyyyy"))
@@ -242,9 +473,18 @@ class CategoryActivity : AppCompatActivity() {
         }
     }
 
-    private companion object {
-        const val MENU_MANAGE = 1
-        /** Not used by any stored category, as their ids start at 1. */
-        const val OTHERS = 0L
+    companion object {
+        private const val EXTRA_SECTION = "section"
+        private const val ALL_HOURS = -1
+        /** More would not be told apart in one chart. */
+        private const val MAX_APPS = 8
+        /** Not used by any stored category or app, as their ids start at 1. */
+        private const val OTHERS = 0L
+        private val CHARTS = listOf(
+            CategoryChartView.Mode.SHARE, CategoryChartView.Mode.HOURS, CategoryChartView.Mode.BARS
+        )
+
+        fun intent(context: Context, section: Section): Intent =
+            Intent(context, CategoryActivity::class.java).putExtra(EXTRA_SECTION, section.name)
     }
 }

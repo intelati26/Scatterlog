@@ -29,8 +29,13 @@ class CategoryChartView @JvmOverloads constructor(
     /** With [average], that is the line drawn, and the [values] only appear faintly behind few lines. */
     data class Series(val id: Long?, val color: Int, val values: List<Float>, val average: List<Float?>? = null)
 
-    /** @param visible How many periods fit on screen, or 0 to give each room for its label */
-    data class Axis(val labels: List<String>, val visible: Int = 0, val lastIncomplete: Boolean = false)
+    /**
+     * @param visible How many periods fit on screen, or 0 to give each room for its label
+     * @param allLabels Whether the labels are known to fit, so that none need to be left out
+     */
+    data class Axis(
+        val labels: List<String>, val visible: Int = 0, val lastIncomplete: Boolean = false, val allLabels: Boolean = false
+    )
 
     var onPeriodSelected: ((Int) -> Unit)? = null
 
@@ -103,6 +108,13 @@ class CategoryChartView @JvmOverloads constructor(
         this.series = series
         this.axis = axis
         this.limit = limit
+        if (selectedPeriod != this.selectedPeriod && width > 0 && selectedPeriod >= 0) {
+            val position = step * (selectedPeriod + 0.5f)
+            scroll = scroll.coerceIn(
+                (maxScroll - position + step / 2).coerceIn(0f, maxScroll),
+                (maxScroll - position + plotWidth - step / 2).coerceIn(0f, maxScroll)
+            )
+        }
         this.selectedPeriod = selectedPeriod
         this.highlighted = highlighted
         invalidate()
@@ -158,10 +170,10 @@ class CategoryChartView @JvmOverloads constructor(
         }
 
         canvas.save()
-        canvas.clipRect(plotLeft, 0f, width.toFloat(), height.toFloat()) // the newest label may use the margin
+        canvas.clipRect(if (axis.allLabels) 0f else plotLeft, 0f, width.toFloat(), height.toFloat()) // the newest label may use the margin
         text.textAlign = Paint.Align.CENTER
         // Counted from the newest one, which therefore always has its label
-        val every = ceil(48 * density / step - 0.01f).toInt().coerceAtLeast(1)
+        val every = if (axis.allLabels) 1 else ceil(48 * density / step - 0.01f).toInt().coerceAtLeast(1)
         for (i in labels.indices.reversed() step every) canvas.drawText(labels[i], x(i), height - 10 * density, text)
         canvas.clipRect(plotLeft, 0f, plotLeft + plotWidth, height.toFloat())
         canvas.drawLine(x(selectedPeriod), plotTop, x(selectedPeriod), plotBottom, grid)

@@ -51,7 +51,9 @@ data class CategoryHistory(val periods: List<Period>, val times: List<Map<Long?,
 
         /** Periods without any usage are kept, so that gaps in the data look like gaps. */
         fun of(
-            days: List<CategoryDay>, granularity: Granularity, today: LocalDate, firstDayOfWeek: DayOfWeek
+            days: List<CategoryDay>, granularity: Granularity, today: LocalDate, firstDayOfWeek: DayOfWeek,
+            /** To keep the same periods when [days] is only a part of the data */
+            firstDay: Long = days.minOfOrNull { it.day } ?: 0
         ): CategoryHistory {
             if (days.isEmpty()) return CategoryHistory(emptyList(), emptyList())
             fun startOf(date: LocalDate) = when (granularity) {
@@ -65,7 +67,7 @@ data class CategoryHistory(val periods: List<Period>, val times: List<Map<Long?,
                 Granularity.MONTH -> start.plusMonths(1)
             }
             val byStart = days.groupBy { startOf(LocalDate.ofEpochDay(it.day)) }
-            val first = LocalDate.ofEpochDay(days.minOf { it.day })
+            val first = LocalDate.ofEpochDay(firstDay)
             val last = maxOf(today, LocalDate.ofEpochDay(days.maxOf { it.day }))
 
             val periods = generateSequence(startOf(first)) { next(it) }.takeWhile { it <= last }.map { start ->

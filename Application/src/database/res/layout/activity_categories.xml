@@ -9,7 +9,9 @@
         android:id="@+id/tabs"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        app:tabMode="auto" />
+        app:tabIndicatorColor="?attr/colorAccent"
+        app:tabMode="fixed"
+        app:tabSelectedTextColor="?attr/colorOnSurface" />
 
     <ScrollView
         android:layout_width="match_parent"
@@ -20,6 +22,16 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingBottom="24dp">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/category"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="24dp"
+                android:layout_marginTop="8dp"
+                android:textSize="18sp"
+                android:visibility="gone" />
 
             <com.google.android.material.button.MaterialButtonToggleGroup
                 android:id="@+id/granularity"
@@ -53,14 +65,41 @@
                     android:text="@string/category_month" />
             </com.google.android.material.button.MaterialButtonToggleGroup>
 
-            <TextView
-                android:id="@+id/total"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center"
-                android:paddingHorizontal="16dp"
-                android:paddingVertical="12dp"
-                android:textAppearance="?attr/textAppearanceTitleLarge" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/previous"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="56dp"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="@string/period_previous"
+                    android:text="‹"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="24sp" />
+
+                <TextView
+                    android:id="@+id/total"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:paddingVertical="12dp"
+                    android:textAppearance="?attr/textAppearanceTitleMedium" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/next"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="56dp"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="@string/period_next"
+                    android:text="›"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="24sp" />
+            </LinearLayout>
 
             <TextView
                 android:id="@+id/average"
@@ -84,6 +123,14 @@
                 android:layout_width="match_parent"
                 android:layout_height="280dp"
                 android:contentDescription="@string/category_title" />
+
+            <godau.fynn.usagedirectplus.category.HeatmapView
+                android:id="@+id/heatmap"
+                android:layout_width="match_parent"
+                android:layout_height="200dp"
+                android:layout_marginTop="16dp"
+                android:contentDescription="@string/section_time"
+                android:visibility="gone" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/manage"

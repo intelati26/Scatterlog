@@ -34,8 +34,8 @@ import godau.fynn.usagedirectplus.DebugMenu
 import godau.fynn.usagedirectplus.R
 import godau.fynn.usagedirectplus.databinding.ActivityAppUsageStatisticsBinding
 import godau.fynn.usagedirectplus.SimpleUsageStat
-import godau.fynn.usagedirectplus.category.CategoryActivity
-import godau.fynn.usagedirectplus.limit.BedtimeDialog
+import godau.fynn.usagedirectplus.category.Section
+import godau.fynn.usagedirectplus.category.Sidebar
 import godau.fynn.usagedirectplus.limit.LimitService
 import godau.fynn.usagedirectplus.limit.PopupPermission
 import godau.fynn.usagedirectplus.persistence.DatabaseImport
@@ -74,6 +74,7 @@ class SourceAppUsageStatisticsActivity : AppUsageStatisticsActivity() {
     }
 
     private val popupPermission = PopupPermission(this)
+    private lateinit var sidebar: Sidebar
 
     private val colorActivityLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) {
@@ -88,6 +89,8 @@ class SourceAppUsageStatisticsActivity : AppUsageStatisticsActivity() {
         databaseTimespanPagerAdapter = DatabaseTimespanPagerAdapter(this@SourceAppUsageStatisticsActivity)
 
         super.onCreate(savedInstanceState)
+        sidebar = Sidebar(this, popupPermission) { it == Section.APPS }
+        sidebar.mark(Section.APPS)
 
         lifecycleScope.launch(Dispatchers.IO) { LimitService.refresh(applicationContext) }
     }
@@ -121,22 +124,15 @@ class SourceAppUsageStatisticsActivity : AppUsageStatisticsActivity() {
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (sidebar.onOptionsItemSelected(item)) return true
         if (DebugMenu.onOptionsItemSelected(item, this)) {
             return true
         } else when (item.itemId) {
-            R.id.menu_categories ->
-                startActivity(Intent(this, CategoryActivity::class.java))
-
             R.id.menu_summary -> {
                 val enable = !item.isChecked
                 item.isChecked = enable
                 LimitService.setSummaryEnabled(this, enable)
                 if (enable) popupPermission.requestNotifications()
-                lifecycleScope.launch(Dispatchers.IO) { LimitService.refresh(applicationContext) }
-            }
-
-            R.id.menu_bedtime -> BedtimeDialog.show(this) {
-                if (it.enabled) popupPermission.request()
                 lifecycleScope.launch(Dispatchers.IO) { LimitService.refresh(applicationContext) }
             }
 

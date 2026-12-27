@@ -23,15 +23,9 @@
         android:title="@string/menu_charts"
         android:icon="@drawable/ic_chart"
         app:showAsAction="always" />
-    <item android:id="@+id/menu_categories"
-        android:title="@string/category_title"
-        app:showAsAction="never" />
     <item android:id="@+id/menu_summary"
         android:checkable="true"
         android:title="@string/summary_title"
-        app:showAsAction="never" />
-    <item android:id="@+id/menu_bedtime"
-        android:title="@string/bedtime_title"
         app:showAsAction="never" />
     <item android:id="@+id/menu_color"
         android:title="@string/menu_color"
