@@ -199,7 +199,7 @@ class CategoryAndImportTest {
         DatabaseImport.import(context, java.io.File(path!!).inputStream(), target)
         val dao = target.getCategoryDao()
         val usage = dao.getUsage(0, Long.MAX_VALUE)
-        val history = godau.fynn.usagedirectplus.category.CategoryHistory.monthly(usage)
+        val history = godau.fynn.usagedirectplus.category.CategoryHistory.of(usage, godau.fynn.usagedirectplus.category.Granularity.MONTH, java.time.LocalDate.ofEpochDay(0), java.time.DayOfWeek.SUNDAY)
         println("REAL seconds=${(System.nanoTime() - start) / 1_000_000_000} days=${usage.map { it.day }.distinct().size} months=${history.periods.size} hours=${usage.sumOf { it.timeUsed } / 3.6e6}")
         val last = history.periods.lastIndex
         for (c in dao.getCategories()) println("REAL ${c.name} ${"%.1f".format(history.share(last, c.id) * 100)}%")

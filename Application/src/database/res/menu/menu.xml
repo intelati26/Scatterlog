@@ -30,6 +30,9 @@
         android:checkable="true"
         android:title="@string/summary_title"
         app:showAsAction="never" />
+    <item android:id="@+id/menu_bedtime"
+        android:title="@string/bedtime_title"
+        app:showAsAction="never" />
     <item android:id="@+id/menu_color"
         android:title="@string/menu_color"
         android:icon="@drawable/ic_colors"

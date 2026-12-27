@@ -5,6 +5,7 @@ package godau.fynn.usagedirectplus.category
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -25,13 +26,19 @@ class CategoryChartView @JvmOverloads constructor(
 
     enum class Mode { PIE, SHARE, HOURS, BARS }
 
-    data class Series(val id: Long?, val color: Int, val values: List<Float>)
+    /** With [average], that is the line drawn, and the [values] only appear faintly behind few lines. */
+    data class Series(val id: Long?, val color: Int, val values: List<Float>, val average: List<Float?>? = null)
+
+    /** @param visible How many periods fit on screen, or 0 to give each room for its label */
+    data class Axis(val labels: List<String>, val visible: Int = 0, val lastIncomplete: Boolean = false)
 
     var onPeriodSelected: ((Int) -> Unit)? = null
 
     private var mode = Mode.PIE
     private var series: List<Series> = emptyList()
-    private var labels: List<String> = emptyList()
+    private var axis = Axis(emptyList())
+    private val labels get() = axis.labels
+    private var limit: Float? = null
     private var selectedPeriod = 0
     private var highlighted: Series? = null
     private var scroll = 0f
@@ -43,6 +50,7 @@ class CategoryChartView @JvmOverloads constructor(
         style = Paint.Style.STROKE
         strokeJoin = Paint.Join.ROUND
     }
+    private val dashes = DashPathEffect(floatArrayOf(5 * resources.displayMetrics.density, 4 * resources.displayMetrics.density), 0f)
     private val grid = Paint().apply { color = textColor; alpha = 50; strokeWidth = density }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = textColor
@@ -55,7 +63,12 @@ class CategoryChartView @JvmOverloads constructor(
     private val plotTop = 12 * density
     private val plotBottom get() = height - 28 * density
     private val plotWidth get() = width - plotLeft - 12 * density
-    private val step get() = max(48 * density, if (labels.isEmpty()) 0f else plotWidth / labels.size)
+    private val step: Float
+        get() = when {
+            labels.isEmpty() -> 48 * density
+            axis.visible > 0 -> plotWidth / min(axis.visible, labels.size)
+            else -> max(48 * density, plotWidth / labels.size)
+        }
     private val maxScroll get() = max(0f, step * labels.size - plotWidth)
 
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
@@ -78,14 +91,20 @@ class CategoryChartView @JvmOverloads constructor(
         }
     })
 
-    /** [scroll] counts back from the newest period, so the latest data is what you see first. */
-    fun show(mode: Mode, series: List<Series>, labels: List<String>, selectedPeriod: Int, highlightedId: Long?, highlight: Boolean) {
-        if (labels.size != this.labels.size || mode != this.mode) scroll = 0f
+    /**
+     * [scroll] counts back from the newest period, so the latest data is what you see first.
+     *
+     * @param highlighted One of [series], or null
+     * @param limit Drawn across the chart, in the unit of the values
+     */
+    fun show(mode: Mode, series: List<Series>, axis: Axis, selectedPeriod: Int, highlighted: Series?, limit: Float? = null) {
+        if (axis.labels.size != labels.size || mode != this.mode) scroll = 0f
         this.mode = mode
         this.series = series
-        this.labels = labels
+        this.axis = axis
+        this.limit = limit
         this.selectedPeriod = selectedPeriod
-        highlighted = if (highlight) series.firstOrNull { it.id == highlightedId } else null
+        this.highlighted = highlighted
         invalidate()
     }
 
@@ -116,11 +135,16 @@ class CategoryChartView @JvmOverloads constructor(
     }
 
     private fun drawPlot(canvas: Canvas) {
+        // Scaled to what is on screen, so that one extreme day long ago does not flatten everything else
+        val firstVisible = ((maxScroll - scroll) / step).toInt().coerceIn(labels.indices)
+        val visible = firstVisible..(firstVisible + ceil(plotWidth / step).toInt()).coerceAtMost(labels.lastIndex)
         val peak = when (mode) {
-            Mode.BARS -> labels.indices.maxOf { p -> series.sumOf { it.values[p].toDouble() } }.toFloat()
-            else -> series.maxOf { s -> s.values.maxOrNull() ?: 0f }
-        }
-        val tick = niceTick(peak, if (mode == Mode.SHARE) 0.05f else 1f)
+            Mode.BARS -> visible.maxOf { p -> series.sumOf { it.values[p].toDouble() } }.toFloat()
+            else -> series.maxOf { s ->
+                max(if (showsValues(s)) visible.maxOf { s.values[it] } else 0f, visible.maxOf { s.average?.get(it) ?: 0f })
+            }
+        }.let { max(it, limit ?: 0f) }
+        val tick = if (mode == Mode.SHARE) niceTick(peak, 0.05f) else timeTick(peak)
         val top = tick * max(1, ceil(peak / tick).toInt())
         fun y(value: Float) = plotBottom - (plotBottom - plotTop) * value / top
         fun x(index: Int) = plotLeft + step * (index + 0.5f) - (maxScroll - scroll)
@@ -129,22 +153,26 @@ class CategoryChartView @JvmOverloads constructor(
         for (i in 0..Math.round(top / tick)) {
             val value = tick * i
             canvas.drawLine(plotLeft, y(value), plotLeft + plotWidth, y(value), grid)
-            val label = if (mode == Mode.SHARE) "${Math.round(value * 100)}%" else "${Math.round(value)}h"
+            val label = if (mode == Mode.SHARE) "${Math.round(value * 100)}%" else timeLabel(value)
             canvas.drawText(label, plotLeft - 6 * density, y(value) + 4 * density, text)
         }
 
         canvas.save()
+        canvas.clipRect(plotLeft, 0f, width.toFloat(), height.toFloat()) // the newest label may use the margin
+        text.textAlign = Paint.Align.CENTER
+        // Counted from the newest one, which therefore always has its label
+        val every = ceil(48 * density / step - 0.01f).toInt().coerceAtLeast(1)
+        for (i in labels.indices.reversed() step every) canvas.drawText(labels[i], x(i), height - 10 * density, text)
         canvas.clipRect(plotLeft, 0f, plotLeft + plotWidth, height.toFloat())
         canvas.drawLine(x(selectedPeriod), plotTop, x(selectedPeriod), plotBottom, grid)
-        text.textAlign = Paint.Align.CENTER
-        labels.forEachIndexed { i, label -> canvas.drawText(label, x(i), height - 10 * density, text) }
 
         if (mode == Mode.BARS) {
             for (i in labels.indices) {
                 var base = 0f
                 for (item in series) {
                     fill.color = item.color
-                    fill.alpha = if (highlighted == null || highlighted == item) 255 else 70
+                    fill.alpha = (if (highlighted == null || highlighted == item) 255 else 70) /
+                        (if (axis.lastIncomplete && i == labels.lastIndex) 2 else 1)
                     val next = base + item.values[i]
                     canvas.drawRect(x(i) - step * 0.3f, y(next), x(i) + step * 0.3f, y(base), fill)
                     base = next
@@ -154,25 +182,78 @@ class CategoryChartView @JvmOverloads constructor(
             series.filter { it != highlighted }.forEach { drawLine(canvas, it, ::x, ::y) }
             highlighted?.let { drawLine(canvas, it, ::x, ::y) }
         }
+        limit?.let {
+            line.color = textColor
+            line.alpha = 180
+            line.strokeWidth = 1.5f * density
+            line.pathEffect = dashes
+            path.reset()
+            path.moveTo(plotLeft, y(it))
+            path.lineTo(plotLeft + plotWidth, y(it))
+            canvas.drawPath(path, line)
+            line.pathEffect = null
+        }
         canvas.restore()
     }
 
+    /** Daily values of many categories at once would hide the lines that matter. */
+    private fun showsValues(item: Series) = item.average == null || item == highlighted || series.size <= 3
+
     private fun drawLine(canvas: Canvas, item: Series, x: (Int) -> Float, y: (Float) -> Float) {
         val strong = highlighted == item
-        line.color = item.color
-        line.alpha = if (highlighted == null || strong) 255 else 80
-        line.strokeWidth = (if (strong) 4 else 2) * density
-        path.reset()
-        item.values.forEachIndexed { i, v -> if (i == 0) path.moveTo(x(i), y(v)) else path.lineTo(x(i), y(v)) }
-        canvas.drawPath(path, line)
+        val alpha = if (highlighted == null || strong) 255 else 80
+        val width = (if (strong) 4 else 2) * density
+        val average = item.average
+        if (average != null) {
+            if (showsValues(item)) drawValues(canvas, item.color, item.values, alpha * 2 / 5, density, x, y)
+            drawValues(canvas, item.color, average, alpha, width, x, y)
+            return
+        }
+        drawValues(canvas, item.color, item.values, alpha, width, x, y)
         // A single period has no line to draw, so dots are what makes it visible
-        if (strong || item.values.size == 1) {
+        if (strong && step > 12 * density || item.values.size == 1) {
             fill.color = item.color
             item.values.forEachIndexed { i, v -> canvas.drawCircle(x(i), y(v), 4 * density, fill) }
         }
     }
 
+    /** The way to an unfinished period is dashed, as its value is going to change. */
+    private fun drawValues(
+        canvas: Canvas, color: Int, values: List<Float?>, alpha: Int, width: Float, x: (Int) -> Float, y: (Float) -> Float
+    ) {
+        line.color = color
+        line.alpha = alpha
+        line.strokeWidth = width
+        path.reset()
+        val last = values.lastIndex
+        for (i in values.indices) {
+            val value = values[i] ?: continue
+            if (i == last && i > 0 && axis.lastIncomplete) {
+                canvas.drawPath(path, line)
+                path.reset()
+                path.moveTo(x(i - 1), y(values[i - 1] ?: value))
+                path.lineTo(x(i), y(value))
+                line.pathEffect = dashes
+            } else if (path.isEmpty) path.moveTo(x(i), y(value)) else path.lineTo(x(i), y(value))
+        }
+        canvas.drawPath(path, line)
+        line.pathEffect = null
+    }
+
     companion object {
+        /** Hours between grid lines, at most six of them, on steps that make sense for time. */
+        internal fun timeTick(peak: Float): Float =
+            intArrayOf(5, 10, 15, 30).map { it / 60f }.firstOrNull { peak <= it * 6 } ?: niceTick(peak, 1f)
+
+        internal fun timeLabel(hours: Float): String {
+            val minutes = Math.round(hours * 60)
+            return when {
+                minutes % 60 == 0 -> "${minutes / 60}h"
+                minutes < 60 -> "${minutes}m"
+                else -> "%dh%02d".format(minutes / 60, minutes % 60)
+            }
+        }
+
         /** Smallest of 1, 2, 5, 10, 20… times [unit] that needs at most six grid lines. */
         internal fun niceTick(peak: Float, unit: Float): Float {
             var scale = unit

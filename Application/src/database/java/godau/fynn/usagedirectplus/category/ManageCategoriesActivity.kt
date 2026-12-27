@@ -3,14 +3,8 @@
 
 package godau.fynn.usagedirectplus.category
 
-import android.Manifest
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -20,6 +14,7 @@ import godau.fynn.usagedirectplus.databinding.DialogCategoryBinding
 import godau.fynn.usagedirectplus.databinding.DialogLimitBinding
 import godau.fynn.usagedirectplus.databinding.RowCategoryBinding
 import godau.fynn.usagedirectplus.limit.LimitService
+import godau.fynn.usagedirectplus.limit.PopupPermission
 import godau.fynn.usagedirectplus.persistence.CategorizedApp
 import godau.fynn.usagedirectplus.persistence.CategoryDao
 import godau.fynn.usagedirectplus.persistence.HistoryDatabase
@@ -38,7 +33,7 @@ class ManageCategoriesActivity : AppCompatActivity() {
     private var apps: List<CategorizedApp> = emptyList()
     private var limits: Map<Long, StoredCategoryLimit> = emptyMap()
 
-    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val popupPermission = PopupPermission(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -141,29 +136,10 @@ class ManageCategoriesActivity : AppCompatActivity() {
                 if (minutes == 0) change { clearLimit(category.id) }
                 else {
                     change { setLimit(StoredCategoryLimit(category.id, minutes, repeat)) }
-                    requestPopupPermission()
+                    popupPermission.request()
                 }
             }
             .show()
-    }
-
-    private fun requestPopupPermission() {
-        if (Settings.canDrawOverlays(this)) return requestNotificationPermission()
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.limit_permission)
-            .setMessage(R.string.limit_permission_message)
-            .setNegativeButton(R.string.cancel) { _, _ -> requestNotificationPermission() }
-            .setPositiveButton(R.string.limit_open_settings) { _, _ ->
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-            }
-            .show()
-    }
-
-    /** Today's usage is shown as a notification, and so are limits if popups are not allowed. */
-    private fun requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
     }
 
     private fun chooseApps(category: StoredCategory) {

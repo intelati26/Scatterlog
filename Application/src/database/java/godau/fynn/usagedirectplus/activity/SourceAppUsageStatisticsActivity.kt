@@ -18,10 +18,8 @@
 
 package godau.fynn.usagedirectplus.activity
 
-import android.Manifest
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.view.ContextMenu
 import android.view.Menu
@@ -37,7 +35,9 @@ import godau.fynn.usagedirectplus.R
 import godau.fynn.usagedirectplus.databinding.ActivityAppUsageStatisticsBinding
 import godau.fynn.usagedirectplus.SimpleUsageStat
 import godau.fynn.usagedirectplus.category.CategoryActivity
+import godau.fynn.usagedirectplus.limit.BedtimeDialog
 import godau.fynn.usagedirectplus.limit.LimitService
+import godau.fynn.usagedirectplus.limit.PopupPermission
 import godau.fynn.usagedirectplus.persistence.DatabaseImport
 import godau.fynn.usagedirectplus.persistence.EventLogRunnable
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -73,8 +73,7 @@ class SourceAppUsageStatisticsActivity : AppUsageStatisticsActivity() {
         if (uri != null) importDatabase(uri)
     }
 
-    private val notificationPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val popupPermission = PopupPermission(this)
 
     private val colorActivityLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) {
@@ -132,9 +131,12 @@ class SourceAppUsageStatisticsActivity : AppUsageStatisticsActivity() {
                 val enable = !item.isChecked
                 item.isChecked = enable
                 LimitService.setSummaryEnabled(this, enable)
-                if (enable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
+                if (enable) popupPermission.requestNotifications()
+                lifecycleScope.launch(Dispatchers.IO) { LimitService.refresh(applicationContext) }
+            }
+
+            R.id.menu_bedtime -> BedtimeDialog.show(this) {
+                if (it.enabled) popupPermission.request()
                 lifecycleScope.launch(Dispatchers.IO) { LimitService.refresh(applicationContext) }
             }
 

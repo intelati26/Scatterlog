@@ -151,6 +151,18 @@ class LimitTest {
     }
 
     @Test
+    fun bedtimePopupAppearsInAnyApp() {
+        val now = java.time.LocalTime.now()
+        Bedtime(true, now.hour * 60 + now.minute, java.time.DayOfWeek.values().toSet(), 15).save(app)
+        var title: String? = null
+        assertThat(runService("other", true) {
+            title = popup()?.findViewById<TextView>(R.id.title)?.text?.toString(); title != null
+        }).isTrue()
+        assertThat(title).isEqualTo("Time for bed")
+        assertThat(Bedtime.lastReminder(app)).isNotNull()
+    }
+
+    @Test
     fun noPopupWhileUsingSomethingElse() {
         assertThat(runService("other", true) { popup() != null }).isFalse()
     }

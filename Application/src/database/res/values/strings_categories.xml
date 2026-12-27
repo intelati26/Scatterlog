@@ -21,6 +21,14 @@
     <string name="category_percentage">Percentage</string>
     <string name="category_line">Line</string>
     <string name="category_bars">Bar</string>
+    <string name="category_day">Day</string>
+    <string name="category_week">Week</string>
+    <string name="category_month">Month</string>
+    <string name="category_range">%1$s – %2$s</string>
+    <string name="category_per_day">%1$s a day on average</string>
+    <string name="category_show_all">Show all</string>
+    <string name="category_hide_all">Hide all</string>
+    <string name="category_show_line">Show %1$s in chart</string>
     <string name="category_total">%1$s: %2$s</string>
     <string name="category_share">%1$.1f%% (%2$s)</string>
     <string name="category_days_hours">%1$dd %2$dh</string>
@@ -61,6 +69,13 @@
         <item quantity="one">%1$d minute</item>
         <item quantity="other">%1$d minutes</item>
     </plurals>
+    <string name="bedtime_title">Bedtime reminder</string>
+    <string name="bedtime_enabled">Remind me</string>
+    <string name="bedtime_nights">On these evenings</string>
+    <string name="bedtime_repeat">Minutes until the next reminder if I am still up</string>
+    <string name="bedtime_no_repeat">Only once a night</string>
+    <string name="bedtime_popup">Time for bed</string>
+    <string name="bedtime_text">It is %1$s. Your bedtime is %2$s.</string>
     <string name="menu_import">Import database</string>
     <string name="import_message">Adds the history and categories from an exported database, or from the ZIP file that App Usage exports. Nothing you already have is removed.</string>
     <string name="import_choose">Choose file</string>
