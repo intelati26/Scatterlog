@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   release-apk:
-    if: github.event.workflow_run.conclusion == 'success'
+    if: vars.AUTO_RELEASE == 'true' && github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Get latest tag
@@ -79,9 +79,9 @@ jobs:
 
           find Application/build/outputs/apk -name "*.apk" -type f | while read apk; do
             if echo "$apk" | grep -q "database"; then
-              cp "$apk" "release-apks/usageDirectPlus-database-${VERSION}.apk"
+              cp "$apk" "release-apks/scatterlog-${VERSION}.apk"
             elif echo "$apk" | grep -q "system"; then
-              cp "$apk" "release-apks/usageDirectPlus-system-${VERSION}.apk"
+              cp "$apk" "release-apks/scatterlog-system-${VERSION}.apk"
             fi
           done
 

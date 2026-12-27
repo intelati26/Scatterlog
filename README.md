@@ -1,48 +1,60 @@
-# usageDirectPlus
+# ScatterLog
 
-A fork of [usageDirect](https://codeberg.org/fynngodau/usageDirect) that adds detailed app usage interval tracking, screen lock event logging, and periodic database export. The codebase has been fully modernized to current Android development standards.
+See where your time scatters. ScatterLog keeps a permanent history of your Android app usage, grouped into categories you make yourself. The app has no internet permission, so everything stays on your phone.
 
-## Modernization
+ScatterLog is a modified version of [UsageDirectPlus](https://github.com/aahmozart/UsageDirectPlus) by aahmozart, which is based on [usageDirect](https://codeberg.org/fynngodau/usageDirect) by Fynn Godau. Most of the app is their work.
 
-The original usageDirect targeted SDK 28 and was written entirely in Java. This fork has been brought up to 2025-2026 standards:
+**Status:** early test version.
 
-- **100% Kotlin** — all 91 Java source files converted
-- **Target SDK 34**, min SDK 26 (Android 8.0+)
-- **Kotlin DSL** build files with a Gradle version catalog (`libs.versions.toml`)
-- **Kotlin 2.0**, Room with KSP, Java 17
-- **ViewBinding** replacing all `findViewById` calls
-- **Coroutines** replacing raw Threads, Timers, and Handlers
-- **AppCompatActivity** and **Activity Result API** replacing deprecated patterns
-- **Material 3** theme and `MaterialAlertDialogBuilder` (database flavor)
+## Features
 
-## What's new
+Added in ScatterLog (since December 2026):
 
-### App usage intervals
-The original usageDirect stores only daily aggregate screen time (total milliseconds per app per day). usageDirectPlus also persists the raw start/stop timestamps for every foreground session in a new `usageIntervals` table. This enables analysis of *when* and *how long* each app session lasted, not just the daily total.
+- Your own app categories, with today's split and monthly history as percentages, lines or bars
+- Daily limits per category, with a popup over the app you are using once you reach one
+- Optional notification with today's usage and how often you checked the device
+- Import of exported databases, including those made by UsageDirectPlus
+- Import of the ZIP file exported by "App Usage - Manage/Track Usage" (not affiliated with that app)
+- Exports always include the most recent data
 
-### Screen event tracking
-Captures screen on/off events (API 25+) and lock screen (keyguard) show/hide events (API 28+) in a new `screenEvents` table. This lets you count unlocks, measure screen-on duration, and correlate usage patterns with device wake cycles.
+From UsageDirectPlus and usageDirect:
 
-### Periodic database export
-A new settings screen lets you configure automatic export of the SQLite database to any directory via Android's Storage Access Framework (SAF). Options include:
-- Toggle auto-export on/off
-- Choose export directory
-- Set interval (6h / 12h / 24h / 48h / 7 days)
-- One-tap "Export now" button
+- Every app session with its start and end time, plus screen and unlock events
+- Timelines, clock pie charts, weekday averages and a widget
+- Export to a folder of your choice, on demand or on a schedule
 
-Exports are timestamped (`usageDirectPlus-2026-03-16_143000.sqlite3`) so they never overwrite each other. Optional GZIP compression produces `.sqlite3.gz` files for significantly reduced export size.
+## Permissions
 
-### Faster sync cycle
-The background data collection interval has been reduced from 24 hours to 6 hours for more timely data.
+| Permission | Used for |
+|---|---|
+| Usage access | Reading which apps were used, and when |
+| List of installed apps | App names and icons |
+| Display over other apps | Limit popups. Optional: without it you get a notification |
+| Notifications, foreground service | Limits and today's usage |
+| Run at startup | Keeping limits active after a restart |
 
-## Database schema (v9)
+## Building
 
-### Existing tables (unchanged)
+Needs JDK 17 and the Android SDK (API 34).
+
+```bash
+git clone https://github.com/intelati26/scatterlog.git
+cd scatterlog
+./gradlew :Application:assembleDatabaseDebug
+```
+
+The APK is written to `Application/build/outputs/apk/database/debug/`. The `database` flavor is ScatterLog itself; the `system` flavor is the original's smaller variant without its own history.
+
+Run the tests with `./gradlew :Application:testDatabaseDebugUnitTest :Application:testSystemDebugUnitTest`.
+
+## Database schema (v11)
+
+### Tables from usageDirect
 - **usageStats** — daily aggregate usage per app (day, timeUsed, applicationId, hidden)
 - **lastUsed** — last-used timestamp per app
 - **colors** — user-assigned app colors
 
-### New tables
+### Tables added by UsageDirectPlus
 
 #### usageIntervals
 | Column | Type | Notes |
@@ -61,26 +73,10 @@ Indices: `applicationId`, `beginTime`
 
 Index: `timestamp`
 
-## TODO
-
-- **Browser tab history** — an accessibility service that recorded the hostname of the active tab in supported browsers (Chrome, Vanadium, Firefox) was prototyped but removed because it was not yet stable enough. The `browserTabSessions` and `hostnames` tables are still part of the schema, so previously captured data is kept and exported; capture and the in-app viewer may return in a future release.
-
-## Building
-
-```bash
-git clone https://github.com/aahmozart/UsageDirectPlus.git
-cd UsageDirectPlus
-
-# Build the database flavor (the one with persistent storage)
-./gradlew assembleDatabase
-```
-
-The APK will be at `Application/build/outputs/apk/database/release/`.
-
-### Requirements
-- JDK 17+
-- Android SDK with compileSdk 34
-- Gradle 8.4+ (wrapper included)
+### Tables added by ScatterLog
+- **categories**: name, color and position of each category
+- **appCategories**: which category an app belongs to
+- **categoryLimits**: minutes per day, and minutes until the next reminder
 
 ## Verification queries
 
@@ -103,12 +99,21 @@ GROUP BY day
 ORDER BY day DESC;
 ```
 
+## Dependencies
+
+All libraries in the app have licenses compatible with GPL-3.0:
+
+| Library | License |
+|---|---|
+| AndroidX, Material Components, Kotlin, kotlinx.coroutines, Guava ListenableFuture, Error Prone annotations | Apache-2.0 |
+| [PrettyTime](https://github.com/ocpsoft/prettytime), [SmartTabLayout](https://github.com/ogaclejapan/SmartTabLayout), [Pikolo](https://github.com/Madrapps/Pikolo) | Apache-2.0 |
+| [chartDirect](https://codeberg.org/fynngodau/chartDirect) | MIT |
+| [TypedRecyclerView](https://codeberg.org/fynngodau/TypedRecyclerView), [librariesDirect](https://codeberg.org/fynngodau/librariesDirect) | CC0-1.0 |
+
 ## License
 
-GNU General Public License v3.0 — same as the original usageDirect.
+GNU General Public License, version 3 or later. See [LICENSE](LICENSE).
 
-## Fork notice
+ScatterLog is not maintained or endorsed by the authors of the projects it is based on. Please report problems [here](https://github.com/intelati26/scatterlog/issues), not to them.
 
-usageDirectPlus is an independent fork and is not maintained or endorsed by the original author. Please report issues with this fork to [this repository's issue tracker](https://github.com/aahmozart/UsageDirectPlus/issues), not to upstream.
-
-Forked from [usageDirect](https://codeberg.org/fynngodau/usageDirect) by Fynn Godau, which was itself forked from [the Android sample called "AppUsageStatistics"](https://github.com/googlesamples/android-AppUsageStatistics) (Copyright 2017 The Android Open Source Project, Inc).
+usageDirect was itself forked from the Android sample [AppUsageStatistics](https://github.com/googlesamples/android-AppUsageStatistics) (Copyright 2017 The Android Open Source Project, Inc., Apache-2.0).

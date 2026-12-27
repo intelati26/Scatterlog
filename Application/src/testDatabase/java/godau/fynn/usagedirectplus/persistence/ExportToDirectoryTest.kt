@@ -5,9 +5,13 @@ import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import com.google.common.truth.Truth.assertThat
+import io.mockk.Runs
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
+import io.mockk.mockkObject
 import io.mockk.mockkStatic
+import io.mockk.unmockkObject
 import io.mockk.unmockkStatic
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -25,11 +29,15 @@ class ExportToDirectoryTest {
     fun setUp() {
         tempDbFile = File.createTempFile("test-db", ".sqlite3")
         tempDbFile.writeBytes(dbContent)
+        // Needs a real database, see CategoryAndImportTest
+        mockkObject(HistoryDatabase.Companion)
+        every { HistoryDatabase.flushForExport(any()) } just Runs
     }
 
     @AfterEach
     fun tearDown() {
         tempDbFile.delete()
+        unmockkObject(HistoryDatabase.Companion)
         try { unmockkStatic(DocumentFile::class) } catch (_: Exception) {}
     }
 

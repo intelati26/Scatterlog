@@ -3,7 +3,7 @@
     <string name="chart_average">∅ Будничное использование приложения в среднем</string>
     <string name="charts_clock_pie">%s как круговая диаграмма часов</string>
     <string name="cancel">Отмена</string>
-    <string name="app_name">Статистика</string>
+    <string name="app_name">ScatterLog</string>
     <string name="db_job_schedule_failure">Предупреждение: не удалось настроить автоматический сбор данных, пожалуйста, проверяйте данные регулярно</string>
     <string name="charts_clock_pie_general">Последние круговые диаграммы часов</string>
     <string name="widget_today_name">Время сегодня</string>

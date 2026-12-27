@@ -16,7 +16,7 @@
     <plurals name="menu_restore_hidden_details">
         <item quantity="other">Bạn đã xoá tổng cộng là %1$d dòng. Bạn có muốn khôi phục chúng không\?</item>
     </plurals>
-    <string name="app_name">UsageDirectPlus</string>
+    <string name="app_name">ScatterLog</string>
     <string name="db_job_schedule_failure">Cảnh báo: Không thể thiết lập thu thập dữ liệu tự động, vui lòng xem lại thường xuyên</string>
     <string name="menu_export">Xuất cơ sở dữ liệu</string>
     <string name="export_title">Xem trước tính năng: xuất cơ sở dữ liệu</string>

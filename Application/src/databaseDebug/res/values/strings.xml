@@ -18,7 +18,7 @@
   -->
 
 <resources>
-    <string name="app_name">UsageDirectPlus debug</string>
+    <string name="app_name">ScatterLog debug</string>
     <string name="explanation_access_appusage_message">Please grant access to your system\'s usage statistics on the next page.\n\nPlease make sure to grant access to the debug version of UsageDirectPlus.</string>
     <string name="menu_debug">Debug options</string>
     <string name="menu_debug_database">Database inspector</string>

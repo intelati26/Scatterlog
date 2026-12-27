@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <array name="category_palette">
+        <item>#9DC7F2</item>
+        <item>#D490D0</item>
+        <item>#BCDD90</item>
+        <item>#F1B8CF</item>
+        <item>#83D1E3</item>
+        <item>#FFCB7D</item>
+        <item>#A0DB9B</item>
+        <item>#FFA98F</item>
+        <item>#E59999</item>
+        <item>#B39DFF</item>
+        <item>#C9B79C</item>
+        <item>#7FC8A9</item>
+    </array>
+    <string name="category_title">Categories</string>
+    <string name="category_manage">Manage</string>
+    <string name="category_others">Others</string>
+    <string name="category_today">Today</string>
+    <string name="category_percentage">Percentage</string>
+    <string name="category_line">Line</string>
+    <string name="category_bars">Bar</string>
+    <string name="category_total">%1$s: %2$s</string>
+    <string name="category_share">%1$.1f%% (%2$s)</string>
+    <string name="category_days_hours">%1$dd %2$dh</string>
+    <string name="category_hours_minutes">%1$dh %2$dm</string>
+    <string name="category_minutes_seconds">%1$dm %2$ds</string>
+    <string name="category_no_usage">No usage recorded for this period</string>
+    <string name="category_add">Add category</string>
+    <string name="category_edit">Name and color</string>
+    <string name="category_name">Name</string>
+    <string name="category_name_invalid">Choose a name that is not in use yet</string>
+    <string name="category_color">Change color</string>
+    <string name="category_choose_apps">Choose apps</string>
+    <string name="category_delete">Delete</string>
+    <string name="category_delete_message">Only the category is deleted. Its apps keep their history and move to Others.</string>
+    <plurals name="category_apps">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
+    <string name="limit_title">Daily limit</string>
+    <string name="limit_summary">%1$s, limit %2$s a day</string>
+    <string name="limit_per_day">Minutes per day</string>
+    <string name="limit_off">No limit</string>
+    <string name="limit_repeat">Remind again after this many more minutes</string>
+    <string name="limit_no_repeat">Only once a day</string>
+    <string name="limit_popup_text">%1$s today. Your limit is %2$s.</string>
+    <string name="limit_continue">Continue</string>
+    <string name="limit_leave">Leave app</string>
+    <string name="summary_title">Today\'s usage notification</string>
+    <string name="summary_used">%1$s today</string>
+    <plurals name="summary_checks">
+        <item quantity="one">Checked device %1$d time</item>
+        <item quantity="other">Checked device %1$d times</item>
+    </plurals>
+    <string name="limit_permission">Allow popups</string>
+    <string name="limit_permission_message">To show the reminder on top of the app you are using, allow displaying over other apps. Without it you get a notification instead.</string>
+    <string name="limit_open_settings">Open settings</string>
+    <plurals name="limit_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <string name="menu_import">Import database</string>
+    <string name="import_message">Adds the history and categories from an exported database, or from the ZIP file that App Usage exports. Nothing you already have is removed.</string>
+    <string name="import_choose">Choose file</string>
+    <string name="import_okay">The import was successful</string>
+    <string name="import_error">This file could not be imported. Your data was not changed.</string>
+</resources>

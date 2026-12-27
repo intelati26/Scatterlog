@@ -15,7 +15,7 @@ class PackagingTest {
 
     @Test
     fun applicationIdIsInOwnNamespace() {
-        assertThat(BuildConfig.APPLICATION_ID).isEqualTo("aah.mozart.usagedirectplus.debug")
+        assertThat(BuildConfig.APPLICATION_ID).isEqualTo("app.scatterlog.debug")
     }
 
     @Test
@@ -33,6 +33,6 @@ class PackagingTest {
     @Test
     fun feedbackOpensIssueTrackerInsteadOfUpstreamEmail() {
         assertThat(context.getString(R.string.url_feedback))
-            .isEqualTo("https://github.com/aahmozart/UsageDirectPlus/issues")
+            .isEqualTo("https://github.com/intelati26/scatterlog/issues")
     }
 }

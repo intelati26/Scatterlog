@@ -13,7 +13,7 @@ import godau.fynn.usagedirectplus.charts.WeeklyAverageBarChart
 import java.time.LocalDate
 
 @Database(
-    version = 9,
+    version = HistoryDatabase.VERSION,
     entities = [
         StoredUsageStat::class,
         StoredLastUsedStat::class,
@@ -22,7 +22,10 @@ import java.time.LocalDate
         StoredApp::class,
         ScreenEvent::class,
         StoredBrowserTabSession::class,
-        StoredHostname::class
+        StoredHostname::class,
+        StoredCategory::class,
+        StoredAppCategory::class,
+        StoredCategoryLimit::class
     ]
 )
 abstract class HistoryDatabase : RoomDatabase() {
@@ -34,25 +37,18 @@ abstract class HistoryDatabase : RoomDatabase() {
     abstract fun getUsageIntervalDao(): UsageIntervalDao
     abstract fun getScreenEventDao(): ScreenEventDao
     abstract fun getBrowserTabSessionDao(): BrowserTabSessionDao
+    abstract fun getCategoryDao(): CategoryDao
 
     companion object {
         const val DATABASE_NAME = "history"
+        internal const val VERSION = 11
         internal const val LAST_VACUUMED_VERSION_KEY = "lastVacuumedVersion"
 
         @JvmStatic
         fun get(context: Context): HistoryDatabase {
             val appContext = context.applicationContext
             return Room.databaseBuilder(appContext, HistoryDatabase::class.java, DATABASE_NAME)
-                .addMigrations(
-                    MIGRATION_DAY_TO_DATE,
-                    MIGRATION_ADD_LAST_USED,
-                    MIGRATION_ADD_HIDDEN_FLAG,
-                    MIGRATION_ADD_COLORS,
-                    MIGRATION_ADD_INTERVALS_AND_SCREEN_EVENTS,
-                    MIGRATION_NORMALIZE_APP_IDS,
-                    MIGRATION_ADD_BROWSER_TAB_SESSIONS,
-                    MIGRATION_SIMPLIFY_BROWSER_SESSIONS
-                )
+                .addMigrations(*ALL_MIGRATIONS)
                 .addCallback(getVacuumCallback(appContext))
                 .build()
         }
@@ -376,6 +372,58 @@ abstract class HistoryDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_ADD_CATEGORIES = object : Migration(9, 10) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                Log.d("HistoryDatabase", "Migration 9 → 10: creating category tables")
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `categories` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`name` TEXT NOT NULL, " +
+                        "`color` INTEGER NOT NULL, " +
+                        "`position` INTEGER NOT NULL)"
+                )
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `appCategories` (" +
+                        "`appId` INTEGER NOT NULL, " +
+                        "`categoryId` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`appId`))"
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_appCategories_categoryId` ON `appCategories` (`categoryId`)"
+                )
+            }
+        }
+
+        internal val MIGRATION_ADD_LIMITS = object : Migration(10, 11) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                Log.d("HistoryDatabase", "Migration 10 → 11: creating category limit table")
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `categoryLimits` (" +
+                        "`categoryId` INTEGER NOT NULL, " +
+                        "`limitMinutes` INTEGER NOT NULL, " +
+                        "`repeatMinutes` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`categoryId`))"
+                )
+            }
+        }
+
+        /**
+         * Exports copy the main database file, but recent writes may still sit in the write-ahead
+         * log next to it. Moves them over first. Best effort: an export without them beats none.
+         */
+        internal fun flushForExport(context: Context) {
+            try {
+                SQLiteDatabase.openDatabase(
+                    context.getDatabasePath(DATABASE_NAME).path, null,
+                    SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING
+                ).use { db ->
+                    db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+                }
+            } catch (e: Exception) {
+                Log.w("HistoryDatabase", "Could not flush before export", e)
+            }
+        }
+
         internal val ALL_MIGRATIONS = arrayOf(
             MIGRATION_DAY_TO_DATE,
             MIGRATION_ADD_LAST_USED,
@@ -384,7 +432,9 @@ abstract class HistoryDatabase : RoomDatabase() {
             MIGRATION_ADD_INTERVALS_AND_SCREEN_EVENTS,
             MIGRATION_NORMALIZE_APP_IDS,
             MIGRATION_ADD_BROWSER_TAB_SESSIONS,
-            MIGRATION_SIMPLIFY_BROWSER_SESSIONS
+            MIGRATION_SIMPLIFY_BROWSER_SESSIONS,
+            MIGRATION_ADD_CATEGORIES,
+            MIGRATION_ADD_LIMITS
         )
     }
 }

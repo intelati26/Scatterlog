@@ -11,7 +11,9 @@ permissions:
 
 jobs:
   version-bump:
+    # Off until the repository variable AUTO_RELEASE is set to true, which needs signing secrets first
     if: >
+      vars.AUTO_RELEASE == 'true' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest

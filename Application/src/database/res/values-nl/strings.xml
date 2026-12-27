@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">UsageDirectPlus</string>
+    <string name="app_name">ScatterLog</string>
     <string name="chart_average">∅ Gemiddeld appgebruik per werkdag</string>
     <string name="charts_clock_pie">%s als cirkeldiagram</string>
     <string name="charts_clock_pie_general">Recente cirkeldiagrammen</string>

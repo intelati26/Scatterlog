@@ -1,6 +1,12 @@
-UsageDirectPlus tracks your daily screen time and keeps a permanent log of how long you used each app, and when.
+ScatterLog tracks your daily screen time, sorts it into your own categories, and keeps a permanent log of how long you used each app, and when.
 
-It is a fork of usageDirect that adds:
+It adds:
+
+– Your own app categories with monthly history charts
+– Daily limits per category, with a popup over the app you are using
+– Import of exported databases and of App Usage ZIP files
+
+It is a modified version of UsageDirectPlus, a fork of usageDirect, which provides:
 
 – Usage intervals: the start and end time of every app session, not just a daily total
 – Usage timeline and unlock timeline charts for each day

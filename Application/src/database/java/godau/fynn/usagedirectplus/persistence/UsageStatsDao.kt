@@ -20,6 +20,10 @@ abstract class UsageStatsDao {
     @Query("SELECT * FROM apps WHERE applicationId IN (:applicationIds)")
     protected abstract fun getAppsByApplicationIds(applicationIds: List<String>): List<StoredApp>
 
+    @Query("SELECT DISTINCT apps.applicationId FROM usageStats INNER JOIN apps ON apps.id = usageStats.appId WHERE usageStats.hidden = 1")
+    @JvmSuppressWildcards
+    abstract fun getHiddenApps(): List<String>
+
     @Query("SELECT sum(timeUsed) FROM usageStats WHERE hidden = 0")
     abstract fun getTotalTimeUsed(): Long
 

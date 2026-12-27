@@ -18,14 +18,17 @@
 
 package godau.fynn.usagedirectplus.activity
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.ContextMenu
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.widget.ProgressBar
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import androidx.viewpager.widget.ViewPager
@@ -33,6 +36,9 @@ import godau.fynn.usagedirectplus.DebugMenu
 import godau.fynn.usagedirectplus.R
 import godau.fynn.usagedirectplus.databinding.ActivityAppUsageStatisticsBinding
 import godau.fynn.usagedirectplus.SimpleUsageStat
+import godau.fynn.usagedirectplus.category.CategoryActivity
+import godau.fynn.usagedirectplus.limit.LimitService
+import godau.fynn.usagedirectplus.persistence.DatabaseImport
 import godau.fynn.usagedirectplus.persistence.EventLogRunnable
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import godau.fynn.usagedirectplus.persistence.HistoryDatabase
@@ -41,6 +47,7 @@ import godau.fynn.usagedirectplus.view.dialog.ExportDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 /**
  * Different implementation of AUSA for the two source flavors
@@ -62,6 +69,13 @@ class SourceAppUsageStatisticsActivity : AppUsageStatisticsActivity() {
         }
     }
 
+    private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importDatabase(uri)
+    }
+
+    private val notificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     private val colorActivityLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) {
             reload()
@@ -75,6 +89,8 @@ class SourceAppUsageStatisticsActivity : AppUsageStatisticsActivity() {
         databaseTimespanPagerAdapter = DatabaseTimespanPagerAdapter(this@SourceAppUsageStatisticsActivity)
 
         super.onCreate(savedInstanceState)
+
+        lifecycleScope.launch(Dispatchers.IO) { LimitService.refresh(applicationContext) }
     }
 
     override fun prepare() {
@@ -109,6 +125,27 @@ class SourceAppUsageStatisticsActivity : AppUsageStatisticsActivity() {
         if (DebugMenu.onOptionsItemSelected(item, this)) {
             return true
         } else when (item.itemId) {
+            R.id.menu_categories ->
+                startActivity(Intent(this, CategoryActivity::class.java))
+
+            R.id.menu_summary -> {
+                val enable = !item.isChecked
+                item.isChecked = enable
+                LimitService.setSummaryEnabled(this, enable)
+                if (enable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                lifecycleScope.launch(Dispatchers.IO) { LimitService.refresh(applicationContext) }
+            }
+
+            R.id.menu_import_database ->
+                MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.menu_import)
+                    .setMessage(R.string.import_message)
+                    .setPositiveButton(R.string.import_choose) { _, _ -> importLauncher.launch(arrayOf("*/*")) }
+                    .setNegativeButton(R.string.cancel, null)
+                    .show()
+
             R.id.menu_color ->
                 colorActivityLauncher.launch(Intent(this, ColorActivity::class.java))
 
@@ -161,6 +198,27 @@ class SourceAppUsageStatisticsActivity : AppUsageStatisticsActivity() {
         return super.onOptionsItemSelected(item)
     }
 
+    private fun importDatabase(uri: Uri) {
+        lifecycleScope.launch {
+            val message = withContext(Dispatchers.IO) {
+                val database = HistoryDatabase.get(this@SourceAppUsageStatisticsActivity)
+                try {
+                    val input = contentResolver.openInputStream(uri) ?: throw IOException("Could not open file")
+                    input.use { DatabaseImport.import(this@SourceAppUsageStatisticsActivity, it, database) }
+                    LimitService.refresh(applicationContext)
+                    R.string.import_okay
+                } catch (e: IOException) {
+                    android.util.Log.w("DatabaseImport", "Import failed", e)
+                    R.string.import_error
+                } finally {
+                    database.close()
+                }
+            }
+            Toast.makeText(this@SourceAppUsageStatisticsActivity, message, Toast.LENGTH_LONG).show()
+            reload()
+        }
+    }
+
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         DebugMenu.addTo(menu)
 
@@ -171,6 +229,7 @@ class SourceAppUsageStatisticsActivity : AppUsageStatisticsActivity() {
         }
 
         super.onCreateOptionsMenu(menu)
+        menu.findItem(R.id.menu_summary).isChecked = LimitService.isSummaryEnabled(this)
         return true
     }
 

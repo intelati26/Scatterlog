@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">UsageDirectPlus</string>
+    <string name="app_name">ScatterLog</string>
     <string name="db_job_schedule_failure">Peringatan: pengumpulan data otomatis tidak dapat disiapkan, harap periksa aplikasi secara berkala</string>
     <string name="widget_today_name">Waktu hari ini</string>
     <string name="menu_feedback">Kirim ide</string>

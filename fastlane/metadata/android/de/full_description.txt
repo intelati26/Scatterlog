@@ -1,4 +1,4 @@
-UsageDirectPlus zeichnet die Nutzungszeit des Geräts auf und fertigt einen dauerhaften Verlauf an, wie lange und wann jede App genutzt wurde.
+ScatterLog zeichnet die Nutzungszeit des Geräts auf und fertigt einen dauerhaften Verlauf an, wie lange und wann jede App genutzt wurde.
 
 Es ist ein Fork von usageDirect mit folgenden Ergänzungen:
 

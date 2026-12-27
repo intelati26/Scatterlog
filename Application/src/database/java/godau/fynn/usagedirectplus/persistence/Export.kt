@@ -39,6 +39,7 @@ object Export {
             .openFileDescriptor(uri!!, "w")
         val outputStream = FileOutputStream(parcelFileDescriptor!!.fileDescriptor)
 
+        HistoryDatabase.flushForExport(context)
         val databaseFile = context.getDatabasePath(HistoryDatabase.DATABASE_NAME)
         val inputStream = FileInputStream(databaseFile)
 
@@ -66,6 +67,7 @@ object Export {
         val outputFile = directory.createFile(mimeType, filename)
             ?: throw IOException("Could not create output file")
 
+        HistoryDatabase.flushForExport(context)
         val databaseFile = context.getDatabasePath(HistoryDatabase.DATABASE_NAME)
 
         FileInputStream(databaseFile).use { inputStream ->

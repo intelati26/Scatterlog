@@ -51,6 +51,8 @@ class DatabaseExportWorker(context: Context, params: WorkerParameters) : Worker(
             return Result.failure()
         }
 
+        HistoryDatabase.flushForExport(context)
+
         try {
             FileInputStream(databaseFile).use { inputStream ->
                 val openMode = if (useFixedFilename && outputFile.length() > 0) "wt" else "w"

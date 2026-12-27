@@ -4,7 +4,7 @@
     <string name="charts_clock_pie_general">最近每日饼状图</string>
     <string name="menu_feedback">提交建议</string>
     <string name="cancel">取消</string>
-    <string name="app_name">App用时统计</string>
+    <string name="app_name">ScatterLog</string>
     <string name="db_job_schedule_failure">警告：无法设置后台自动数据收集，请时常打开应用喵～</string>
     <string name="charts_clock_pie">%s饼状图</string>
     <string name="widget_today_name">今日使用总时长</string>
