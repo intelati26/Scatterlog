@@ -28,6 +28,30 @@
     <string name="section_category">By category</string>
     <string name="section_time">By time of day</string>
     <string name="section_app_categories">App categories and limits</string>
+    <string name="section_range">Any dates</string>
+    <string name="range_choose">Choose the first and last day</string>
+    <string name="range_7">Last 7 days</string>
+    <string name="range_30">Last 30 days</string>
+    <string name="range_90">Last 90 days</string>
+    <string name="range_year">This year</string>
+    <string name="range_all">Everything</string>
+    <plurals name="range_average">
+        <item quantity="one">%1$s a day over %2$d day</item>
+        <item quantity="other">%1$s a day over %2$d days</item>
+    </plurals>
+    <plurals name="range_before">
+        <item quantity="one">the day before</item>
+        <item quantity="other">the %1$d days before</item>
+    </plurals>
+    <plurals name="range_before_partial">
+        <item quantity="one">the day before (up to yesterday)</item>
+        <item quantity="other">the %1$d days before (up to yesterday)</item>
+    </plurals>
+    <string name="range_bars_day">Hours per day</string>
+    <string name="range_bars_week">Hours a day on average, by week</string>
+    <string name="range_bars_month">Hours a day on average, by month</string>
+    <string name="range_apps_in">Apps in %1$s</string>
+    <string name="range_more_apps">Show all %1$d apps</string>
     <string name="section_installs">Install history</string>
     <string name="install_installed">Installed</string>
     <string name="install_removed">Removed</string>

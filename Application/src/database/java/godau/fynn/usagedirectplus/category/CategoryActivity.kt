@@ -507,14 +507,7 @@ class CategoryActivity : AppCompatActivity() {
     private fun localized(skeleton: String) =
         DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), skeleton))
 
-    private fun formatTime(millis: Long): String {
-        val minutes = millis / 60_000
-        return when {
-            minutes >= 24 * 60 -> getString(R.string.category_days_hours, minutes / 1440, minutes / 60 % 24)
-            minutes >= 60 -> getString(R.string.category_hours_minutes, minutes / 60, minutes % 60)
-            else -> getString(R.string.category_minutes_seconds, minutes, millis / 1000 % 60)
-        }
-    }
+    private fun formatTime(millis: Long) = formatDuration(this, millis)
 
     companion object {
         private const val EXTRA_SECTION = "section"
@@ -529,5 +522,14 @@ class CategoryActivity : AppCompatActivity() {
 
         fun intent(context: Context, section: Section): Intent =
             Intent(context, CategoryActivity::class.java).putExtra(EXTRA_SECTION, section.name)
+    }
+}
+
+internal fun formatDuration(context: Context, millis: Long): String {
+    val minutes = millis / 60_000
+    return when {
+        minutes >= 24 * 60 -> context.getString(R.string.category_days_hours, minutes / 1440, minutes / 60 % 24)
+        minutes >= 60 -> context.getString(R.string.category_hours_minutes, minutes / 60, minutes % 60)
+        else -> context.getString(R.string.category_minutes_seconds, minutes, millis / 1000 % 60)
     }
 }

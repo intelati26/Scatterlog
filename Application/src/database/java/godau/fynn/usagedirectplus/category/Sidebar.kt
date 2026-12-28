@@ -94,6 +94,7 @@ class Sidebar(
                 )
                 activity.finish()
             }
+            Section.RANGE -> activity.startActivity(Intent(activity, RangeActivity::class.java))
             Section.INSTALLS -> activity.startActivity(Intent(activity, InstallHistoryActivity::class.java))
             Section.BATTERY -> activity.startActivity(Intent(activity, BatteryHistoryActivity::class.java))
             Section.NOTIFICATIONS -> activity.startActivity(Intent(activity, NotificationHistoryActivity::class.java))

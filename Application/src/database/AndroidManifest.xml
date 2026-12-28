@@ -65,6 +65,12 @@
             android:label="@string/category_manage" />
 
         <activity
+            android:name=".category.RangeActivity"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|uiMode|screenSize|smallestScreenSize"
+            android:parentActivityName=".category.CategoryActivity"
+            android:label="@string/section_range" />
+
+        <activity
             android:name=".install.InstallHistoryActivity"
             android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|uiMode|screenSize|smallestScreenSize"
             android:parentActivityName=".category.CategoryActivity"

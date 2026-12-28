@@ -14,6 +14,7 @@ Added in ScatterLog (since December 2026):
 - Usage by category with the apps in it, and by time of day with a heatmap of the week
 - Choose which categories a chart shows, and compare one with its daily limit
 - Each day, week or month compared with the one before, in total or for a selected category or app
+- Usage between any two dates, by category and app, compared with as many days before
 - Today's progress towards each daily limit
 - Daily limits per app, per category and for the whole device, with a popup over the app you are using once you reach one
 - Daily limit for how often you check the device

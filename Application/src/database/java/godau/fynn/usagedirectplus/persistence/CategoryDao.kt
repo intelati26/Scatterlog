@@ -80,6 +80,16 @@ abstract class CategoryDao {
     )
     abstract fun getTopApps(firstDay: Long, lastDay: Long, count: Int): List<CategorizedApp>
 
+    /** All apps that were used on these days, the most used first. */
+    @Query(
+        "SELECT apps.id AS appId, apps.applicationId AS applicationId, appCategories.categoryId AS categoryId, " +
+            "SUM(usageStats.timeUsed) AS timeUsed FROM usageStats JOIN apps ON apps.id = usageStats.appId " +
+            "LEFT JOIN appCategories ON appCategories.appId = apps.id " +
+            "WHERE usageStats.hidden = 0 AND usageStats.timeUsed > 0 AND usageStats.day BETWEEN :firstDay AND :lastDay " +
+            "GROUP BY apps.id ORDER BY timeUsed DESC, applicationId"
+    )
+    abstract fun getAppsBetween(firstDay: Long, lastDay: Long): List<CategorizedApp>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     protected abstract fun assign(assignments: List<StoredAppCategory>)
 
