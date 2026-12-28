@@ -63,6 +63,8 @@ cd scatterlog
 
 The APK is written to `Application/build/outputs/apk/database/debug/`. The `database` flavor is ScatterLog itself; the `system` flavor is the original's smaller variant without its own history.
 
+GitHub builds the APKs too: open a run of the [CI workflow](https://github.com/intelati26/scatterlog/actions/workflows/ci.yml) and download `scatterlog-debug-apk` under Artifacts (you need to be signed in to GitHub). To build on demand, use "Run workflow" on that page. These are debug builds, each signed with a throwaway key, so one cannot be installed over another. Export your data before uninstalling the old one.
+
 Run the tests with `./gradlew :Application:testDatabaseDebugUnitTest :Application:testSystemDebugUnitTest`.
 
 ## Database schema (v14)
