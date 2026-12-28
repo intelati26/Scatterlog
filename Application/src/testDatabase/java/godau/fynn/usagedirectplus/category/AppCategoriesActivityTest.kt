@@ -15,6 +15,7 @@ import com.google.common.truth.Truth.assertThat
 import godau.fynn.usagedirectplus.R
 import godau.fynn.usagedirectplus.SimpleUsageStat
 import godau.fynn.usagedirectplus.persistence.HistoryDatabase
+import godau.fynn.usagedirectplus.persistence.StoredAppLimit
 import godau.fynn.usagedirectplus.persistence.StoredCategory
 import org.junit.After
 import org.junit.Test
@@ -59,6 +60,19 @@ class AppCategoriesActivityTest {
             Thread.sleep(50)
         }
         assertThat(texts(activity)).isEqualTo(expected.toList())
+    }
+
+    @Test
+    fun anAppCanHaveItsOwnLimit() {
+        database { getUsageStatsDao().insert(listOf(SimpleUsageStat(1, 1000, "a", false))) }
+        val activity = Robolectric.buildActivity(AppCategoriesActivity::class.java).setup().get()
+        waitFor(activity, "a: Others")
+        val id = database { getCategoryDao().getApps() }.single { it.applicationId == "a" }.appId
+        activity.setLimit(id, 30, 5)
+        waitFor(activity, "a: Others, limit 30 minutes a day")
+        assertThat(database { getCategoryDao().getAppLimits() }).containsExactly(StoredAppLimit(id, 30, 5))
+        activity.setLimit(id, 0, 0)
+        waitFor(activity, "a: Others")
     }
 
     @Test

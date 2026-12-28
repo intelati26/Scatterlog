@@ -111,6 +111,8 @@ android {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    // Robolectric needs this to open files by URI on recent Java versions
+    jvmArgs("--add-opens=java.base/java.io=ALL-UNNAMED")
 }
 
 dependencies {

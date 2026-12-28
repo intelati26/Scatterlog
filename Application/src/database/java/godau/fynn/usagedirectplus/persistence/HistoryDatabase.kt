@@ -25,7 +25,10 @@ import java.time.LocalDate
         StoredHostname::class,
         StoredCategory::class,
         StoredAppCategory::class,
-        StoredCategoryLimit::class
+        StoredCategoryLimit::class,
+        StoredAppLimit::class,
+        StoredInstallEvent::class,
+        BatteryReading::class
     ]
 )
 abstract class HistoryDatabase : RoomDatabase() {
@@ -38,10 +41,12 @@ abstract class HistoryDatabase : RoomDatabase() {
     abstract fun getScreenEventDao(): ScreenEventDao
     abstract fun getBrowserTabSessionDao(): BrowserTabSessionDao
     abstract fun getCategoryDao(): CategoryDao
+    abstract fun getInstallEventDao(): InstallEventDao
+    abstract fun getBatteryDao(): BatteryDao
 
     companion object {
         const val DATABASE_NAME = "history"
-        internal const val VERSION = 11
+        internal const val VERSION = 14
         internal const val LAST_VACUUMED_VERSION_KEY = "lastVacuumedVersion"
 
         @JvmStatic
@@ -407,6 +412,48 @@ abstract class HistoryDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_ADD_APP_LIMITS = object : Migration(11, 12) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                Log.d("HistoryDatabase", "Migration 11 → 12: creating app limit table")
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `appLimits` (" +
+                        "`appId` INTEGER NOT NULL, " +
+                        "`limitMinutes` INTEGER NOT NULL, " +
+                        "`repeatMinutes` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`appId`))"
+                )
+            }
+        }
+
+        internal val MIGRATION_ADD_INSTALL_EVENTS = object : Migration(12, 13) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                Log.d("HistoryDatabase", "Migration 12 → 13: creating install event table")
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `installEvents` (" +
+                        "`appId` INTEGER NOT NULL, " +
+                        "`timestamp` INTEGER NOT NULL, " +
+                        "`removed` INTEGER NOT NULL, " +
+                        "`label` TEXT, " +
+                        "`approximate` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`appId`, `timestamp`, `removed`))"
+                )
+            }
+        }
+
+        internal val MIGRATION_ADD_BATTERY = object : Migration(13, 14) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                Log.d("HistoryDatabase", "Migration 13 → 14: creating battery table")
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `batteryReadings` (" +
+                        "`timestamp` INTEGER NOT NULL, " +
+                        "`level` INTEGER NOT NULL, " +
+                        "`temperature` INTEGER, " +
+                        "`plugged` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`timestamp`))"
+                )
+            }
+        }
+
         /**
          * Exports copy the main database file, but recent writes may still sit in the write-ahead
          * log next to it. Moves them over first. Best effort: an export without them beats none.
@@ -434,7 +481,10 @@ abstract class HistoryDatabase : RoomDatabase() {
             MIGRATION_ADD_BROWSER_TAB_SESSIONS,
             MIGRATION_SIMPLIFY_BROWSER_SESSIONS,
             MIGRATION_ADD_CATEGORIES,
-            MIGRATION_ADD_LIMITS
+            MIGRATION_ADD_LIMITS,
+            MIGRATION_ADD_APP_LIMITS,
+            MIGRATION_ADD_INSTALL_EVENTS,
+            MIGRATION_ADD_BATTERY
         )
     }
 }

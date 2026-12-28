@@ -11,8 +11,8 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import godau.fynn.usagedirectplus.R
 import godau.fynn.usagedirectplus.databinding.ActivityManageCategoriesBinding
 import godau.fynn.usagedirectplus.databinding.DialogCategoryBinding
-import godau.fynn.usagedirectplus.databinding.DialogLimitBinding
 import godau.fynn.usagedirectplus.databinding.RowCategoryBinding
+import godau.fynn.usagedirectplus.limit.LimitDialog
 import godau.fynn.usagedirectplus.limit.LimitService
 import godau.fynn.usagedirectplus.limit.PopupPermission
 import godau.fynn.usagedirectplus.persistence.CategorizedApp
@@ -121,25 +121,14 @@ class ManageCategoriesActivity : AppCompatActivity() {
     }
 
     private fun editLimit(category: StoredCategory) {
-        val view = DialogLimitBinding.inflate(layoutInflater)
-        limits[category.id]?.let {
-            view.limit.setText(it.limitMinutes.toString())
-            if (it.repeatMinutes > 0) view.repeat.setText(it.repeatMinutes.toString())
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(category.name)
-            .setView(view.root)
-            .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.confirm) { _, _ ->
-                val minutes = view.limit.text.toString().toIntOrNull() ?: 0
-                val repeat = view.repeat.text.toString().toIntOrNull() ?: 0
-                if (minutes == 0) change { clearLimit(category.id) }
-                else {
-                    change { setLimit(StoredCategoryLimit(category.id, minutes, repeat)) }
-                    popupPermission.request()
-                }
+        val current = limits[category.id]
+        LimitDialog.show(this, category.name, current?.limitMinutes ?: 0, current?.repeatMinutes ?: 0) { minutes, repeat ->
+            if (minutes == 0) change { clearLimit(category.id) }
+            else {
+                change { setLimit(StoredCategoryLimit(category.id, minutes, repeat)) }
+                popupPermission.request()
             }
-            .show()
+        }
     }
 
     private fun chooseApps(category: StoredCategory) {

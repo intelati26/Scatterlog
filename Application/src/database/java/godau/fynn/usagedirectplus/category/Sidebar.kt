@@ -15,9 +15,13 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.navigation.NavigationView
 import godau.fynn.usagedirectplus.R
 import godau.fynn.usagedirectplus.activity.SourceAppUsageStatisticsActivity
+import godau.fynn.usagedirectplus.battery.BatteryHistoryActivity
+import godau.fynn.usagedirectplus.install.InstallHistoryActivity
 import godau.fynn.usagedirectplus.limit.BedtimeDialog
+import godau.fynn.usagedirectplus.limit.LimitDialog
 import godau.fynn.usagedirectplus.limit.LimitService
 import godau.fynn.usagedirectplus.limit.PopupPermission
+import godau.fynn.usagedirectplus.notification.NotificationHistoryActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -75,6 +79,11 @@ class Sidebar(
 
     fun onOptionsItemSelected(item: MenuItem) = toggle.onOptionsItemSelected(item)
 
+    private fun onReminderSaved(enabled: Boolean) {
+        if (enabled) popupPermission.request()
+        activity.lifecycleScope.launch(Dispatchers.IO) { LimitService.refresh(activity.applicationContext) }
+    }
+
     internal fun select(section: Section) {
         if (onSelected(section)) return
         when (section) {
@@ -85,11 +94,16 @@ class Sidebar(
                 )
                 activity.finish()
             }
+            Section.INSTALLS -> activity.startActivity(Intent(activity, InstallHistoryActivity::class.java))
+            Section.BATTERY -> activity.startActivity(Intent(activity, BatteryHistoryActivity::class.java))
+            Section.NOTIFICATIONS -> activity.startActivity(Intent(activity, NotificationHistoryActivity::class.java))
             Section.APP_CATEGORIES -> activity.startActivity(Intent(activity, AppCategoriesActivity::class.java))
             Section.MANAGE -> activity.startActivity(Intent(activity, ManageCategoriesActivity::class.java))
             Section.BEDTIME -> BedtimeDialog.show(activity) {
-                if (it.enabled) popupPermission.request()
-                activity.lifecycleScope.launch(Dispatchers.IO) { LimitService.refresh(activity.applicationContext) }
+                onReminderSaved(it.enabled)
+            }
+            Section.DEVICE_LIMITS -> LimitDialog.showForDevice(activity) {
+                onReminderSaved(it.enabled)
             }
             else -> activity.startActivity(CategoryActivity.intent(activity, section))
         }

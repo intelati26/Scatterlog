@@ -26,11 +26,12 @@ data class Bedtime(val enabled: Boolean, val minuteOfDay: Int, val nights: Set<D
         return sinceNoon.toLocalDate().takeIf { enabled && it.dayOfWeek in nights && minute in start until start + WINDOW }
     }
 
-    /** @param last The night and time of the last reminder */
-    fun isDue(now: LocalDateTime, nowMillis: Long, last: Pair<Long, Long>?): Boolean {
+    /** @param last The night and time of the last reminder, or [LimitTracker.MUTED] to have no more this night */
+    fun isDue(now: LocalDateTime, nowMillis: Long, last: Pair<Long, Long>?, snoozedUntil: Long? = null): Boolean {
         val night = nightAt(now)?.toEpochDay() ?: return false
+        if (snoozedUntil != null) return nowMillis >= snoozedUntil
         if (last == null || last.first != night) return true
-        return repeatMinutes > 0 && nowMillis - last.second >= repeatMinutes * 60_000L
+        return last.second != LimitTracker.MUTED && repeatMinutes > 0 && nowMillis - last.second >= repeatMinutes * 60_000L
     }
 
     fun save(context: Context) = preferences(context).edit()

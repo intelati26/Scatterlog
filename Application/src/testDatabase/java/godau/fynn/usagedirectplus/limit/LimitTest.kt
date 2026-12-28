@@ -11,6 +11,7 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
@@ -18,6 +19,7 @@ import com.google.common.truth.Truth.assertThat
 import godau.fynn.usagedirectplus.R
 import godau.fynn.usagedirectplus.SimpleUsageStat
 import godau.fynn.usagedirectplus.persistence.HistoryDatabase
+import godau.fynn.usagedirectplus.persistence.StoredAppLimit
 import godau.fynn.usagedirectplus.persistence.StoredCategory
 import godau.fynn.usagedirectplus.persistence.StoredCategoryLimit
 import org.junit.After
@@ -36,30 +38,82 @@ class LimitTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val minute = 60_000L
     private var scrolled = 0L
+    private val one = LimitTarget.category(1)
 
     @After
     fun tearDown() { app.deleteDatabase(HistoryDatabase.DATABASE_NAME) }
 
     @Test
     fun alertsAtTheLimitAndThenAfterEachRepeat() {
-        val tracker = LimitTracker(mapOf(1L to StoredCategoryLimit(1, 60, 15)))
-        tracker.startDay(1, mapOf(1L to 59 * minute))
-        assertThat(tracker.onUse(1, minute / 2)).isNull()
-        assertThat(tracker.onUse(1, minute / 2)).isEqualTo(LimitTracker.Alert(1, 60 * minute, 60))
-        assertThat(tracker.onUse(1, 14 * minute)).isNull()
-        assertThat(tracker.onUse(1, minute)?.usedMillis).isEqualTo(75 * minute)
-        assertThat(tracker.onUse(2, 500 * minute)).isNull()
+        val tracker = LimitTracker(mapOf(one to Limit.minutes(60, 15)))
+        tracker.startDay(1, mapOf(one to 59 * minute))
+        assertThat(tracker.onUse(one, minute / 2)).isNull()
+        assertThat(tracker.onUse(one, minute / 2)).isEqualTo(LimitTracker.Alert(one, 60 * minute, Limit.minutes(60, 15)))
+        assertThat(tracker.onUse(one, 14 * minute)).isNull()
+        assertThat(tracker.onUse(one, minute)?.used).isEqualTo(75 * minute)
+        assertThat(tracker.onUse(LimitTarget.category(2), 500 * minute)).isNull()
     }
 
     @Test
     fun withoutRepeatAlertsOnceAndAgainTheNextDay() {
-        val tracker = LimitTracker(mapOf(1L to StoredCategoryLimit(1, 10, 0)))
+        val tracker = LimitTracker(mapOf(one to Limit.minutes(10, 0)))
         tracker.startDay(1, emptyMap())
-        assertThat(tracker.onUse(1, 10 * minute)).isNotNull()
-        assertThat(tracker.onUse(1, 300 * minute)).isNull()
+        assertThat(tracker.onUse(one, 10 * minute)).isNotNull()
+        assertThat(tracker.onUse(one, 300 * minute)).isNull()
         tracker.startDay(2, emptyMap())
-        assertThat(tracker.onUse(1, 9 * minute)).isNull()
-        assertThat(tracker.onUse(1, minute)).isNotNull()
+        assertThat(tracker.onUse(one, 9 * minute)).isNull()
+        assertThat(tracker.onUse(one, minute)).isNotNull()
+    }
+
+    @Test
+    fun checksAreCountedAndMutedTargetsStaySilent() {
+        val tracker = LimitTracker(DeviceLimits(60, 5, 3, 2).toMap())
+        tracker.startDay(1, emptyMap(), mapOf(LimitTarget.DEVICE to LimitTracker.MUTED))
+        assertThat((1L..7L).filter { tracker.onTotal(LimitTarget.CHECKS, it) != null }).containsExactly(3L, 5L, 7L)
+        assertThat(tracker.onUse(LimitTarget.DEVICE, 300 * minute)).isNull()
+        tracker.startDay(2, emptyMap())
+        assertThat(tracker.onUse(LimitTarget.DEVICE, 60 * minute)).isNotNull()
+    }
+
+    @Test
+    fun mutingIsRememberedForTheDay() {
+        val today = java.time.LocalDate.now().toEpochDay()
+        val target = LimitTarget.app("com.example.scroll")
+        LimitService.mute(app, listOf(target))
+        LimitService.mute(app, listOf(LimitTarget.DEVICE))
+        assertThat(LimitService.loadAlerts(app, today))
+            .containsExactly(target, LimitTracker.MUTED, LimitTarget.DEVICE, LimitTracker.MUTED)
+        assertThat(LimitService.loadAlerts(app, today + 1)).isEmpty()
+    }
+
+    @Test
+    fun snoozedReminderComesBackWhenTheTimeIsOver() {
+        // Once a day, but snoozing it means wanting another one
+        val tracker = LimitTracker(mapOf(one to Limit.minutes(10, 0)), mapOf(one to 50 * minute))
+        tracker.startDay(1, mapOf(one to 12 * minute), mapOf(one to 10 * minute))
+        assertThat(tracker.onUse(one, minute, 49 * minute)).isNull()
+        assertThat(tracker.onUse(one, minute, 50 * minute)?.used).isEqualTo(14 * minute)
+        assertThat(tracker.snoozed).isEmpty()
+        assertThat(tracker.onUse(one, 100 * minute, 200 * minute)).isNull()
+    }
+
+    @Test
+    fun silencingForTheDayReplacesSnoozing() {
+        val today = java.time.LocalDate.now().toEpochDay()
+        LimitService.snooze(app, listOf(one, LimitTarget.DEVICE, LimitTarget.BEDTIME), 15, now = 1_000)
+        assertThat(LimitService.loadSnoozed(app).values.toSet()).containsExactly(1_000 + 15 * minute)
+        LimitService.mute(app, listOf(one))
+        assertThat(LimitService.loadSnoozed(app).keys).containsExactly(LimitTarget.DEVICE, LimitTarget.BEDTIME)
+        assertThat(LimitService.loadAlerts(app, today)).containsExactly(one, LimitTracker.MUTED)
+    }
+
+    /** It has no end yet, and Android does not tell whose process is in front. */
+    @Test
+    fun sessionInProgressCounts() {
+        prepareUsage("other")
+        val now = System.currentTimeMillis() + 10 * minute
+        assertThat(TodaySummary.sessions(app, now).filter { it.packageName == "other" }.sumOf { it.endTime - it.beginTime })
+            .isAtLeast(10 * minute)
     }
 
     private fun prepareUsage(front: String) {
@@ -81,14 +135,17 @@ class LimitTest {
     }
 
     /** Runs the service with a scrolling app in front that is already over its limit of one minute. */
-    private fun runService(front: String, overlay: Boolean, check: () -> Boolean): Boolean {
+    private fun runService(
+        front: String, overlay: Boolean, repeatMinutes: Int = 0, more: HistoryDatabase.() -> Unit = {}, check: () -> Boolean
+    ): Boolean {
         val setup = Thread {
             HistoryDatabase.get(app).apply {
                 getUsageStatsDao().insert(listOf(SimpleUsageStat(1, 1, "scroll", false), SimpleUsageStat(1, 1, "other", false)))
                 val dao = getCategoryDao()
                 val id = dao.insert(StoredCategory(name = "Doomscroll", color = 1, position = 0))
                 dao.setApps(id, dao.getApps().filter { it.applicationId == "scroll" }.map { it.appId })
-                dao.setLimit(StoredCategoryLimit(id, 1, 0))
+                dao.setLimit(StoredCategoryLimit(id, 1, repeatMinutes))
+                more()
                 close()
             }
         }
@@ -124,6 +181,92 @@ class LimitTest {
         assertThat(popup()).isNull() // gone together with the service
     }
 
+    private fun text(id: Int) = popup()?.findViewById<TextView>(id)?.takeIf { it.visibility == View.VISIBLE }?.text?.toString()
+
+    @Test
+    fun appAndDeviceShareOnePopup() {
+        DeviceLimits(1, 0, 2, 0).save(app)
+        var title: String? = null
+        var lines: List<String> = emptyList()
+        var mute: String? = null
+        assertThat(runService("scroll", true, more = {
+            getCategoryDao().run { setAppLimit(StoredAppLimit(getApps().first { it.applicationId == "scroll" }.appId, 1, 0)) }
+        }) {
+            title = text(R.id.title)
+            lines = text(R.id.text)?.split("\n").orEmpty()
+            mute = text(R.id.mute)
+            title != null
+        }).isTrue()
+        assertThat(title).isEqualTo("scroll")
+        assertThat(lines).hasSize(4)
+        assertThat(lines[1]).startsWith("Doomscroll: ")
+        assertThat(lines[2]).startsWith("Time on this device: ")
+        assertThat(lines[3]).isEqualTo("Device checks: Checked 2 times today. Your limit is 2.")
+        assertThat(mute).isNull() // none of them would come again anyway
+    }
+
+    /** The second one used to replace the first, even if that had come only a second before. */
+    @Test
+    fun unreadReminderStaysWhenAnotherOneComes() {
+        ShadowSettings.setCanDrawOverlays(true)
+        val muted = ArrayList<String>()
+        val popup = LimitPopup(app)
+        popup.show("Device", "one hour", 1, "Mute" to { muted += "Device"; Unit })
+        popup.show("Game", "ten minutes", 2)
+        assertThat(text(R.id.title)).isEqualTo("Game")
+        assertThat(text(R.id.text)).isEqualTo("ten minutes\nDevice: one hour")
+        popup.show("Device", "two hours", 1, "Mute" to { muted += "Device"; Unit })
+        assertThat(text(R.id.text)).isEqualTo("two hours\nGame: ten minutes")
+        popup()!!.findViewById<View>(R.id.mute).performClick()
+        assertThat(muted).containsExactly("Device")
+        assertThat(popup()).isNull()
+
+        popup.show("Game", "an hour", 2)
+        assertThat(text(R.id.text)).isEqualTo("an hour")
+        popup.dismiss()
+    }
+
+    @Test
+    fun repeatedReminderCanBeSilenced() {
+        assertThat(runService("scroll", true, repeatMinutes = 5) {
+            val shown = text(R.id.mute) == "Not again today"
+            if (shown) popup()!!.findViewById<View>(R.id.mute).performClick()
+            shown
+        }).isTrue()
+        val sent = generateSequence { shadowOf(app).nextStartedService }.first { it.hasExtra("mute") }
+        Robolectric.buildService(LimitService::class.java, sent).create().startCommand(0, 2).destroy()
+        assertThat(LimitService.loadAlerts(app, java.time.LocalDate.now().toEpochDay()).values).containsExactly(LimitTracker.MUTED)
+    }
+
+    @Test
+    fun reminderCanBeSnoozedForAChosenTime() {
+        assertThat(runService("scroll", true) { text(R.id.snooze) != null }).isTrue()
+        val popup = LimitPopup(app)
+        val chosen = ArrayList<Int>()
+        popup.show("Game", "an hour", 1) { chosen += it }
+        val view = popup()!!
+        view.findViewById<View>(R.id.snooze).performClick()
+        assertThat(view.findViewById<View>(R.id.silence).visibility).isEqualTo(View.GONE)
+        val durations = view.findViewById<ViewGroup>(R.id.durations)
+        assertThat((0 until durations.childCount).map { (durations.getChildAt(it) as TextView).text.toString() })
+            .containsExactly("15 minutes", "30 minutes", "1 hour", "2 hours", "4 hours").inOrder()
+        durations.getChildAt(2).performClick()
+        assertThat(chosen).containsExactly(60)
+        assertThat(popup()).isNull()
+    }
+
+    @Test
+    fun notificationHasButtonsForEachChoice() {
+        val manager = app.getSystemService(NotificationManager::class.java)
+        var actions: List<android.app.Notification.Action> = emptyList()
+        assertThat(runService("scroll", false, repeatMinutes = 5) {
+            actions = shadowOf(manager).allNotifications.flatMap { it.actions?.toList().orEmpty() }
+            actions.isNotEmpty()
+        }).isTrue()
+        assertThat(actions.map { it.title.toString() }).containsExactly("Not for 15 minutes", "Not for 1 hour", "Not again today").inOrder()
+        assertThat(actions.map { shadowOf(it.actionIntent).savedIntent.getIntExtra("minutes", -1) }).containsExactly(15, 60, 0).inOrder()
+    }
+
     @Test
     fun notificationShowsUsageAndChecks() {
         LimitService.setSummaryEnabled(app, true)
@@ -143,8 +286,9 @@ class LimitTest {
     @Test
     fun summaryCountsUsageOfAppsThatAreNotHidden() {
         prepareUsage("other")
-        val all = TodaySummary.read(app, emptySet())
-        val withoutHidden = TodaySummary.read(app, setOf("scroll"))
+        val now = System.currentTimeMillis()
+        val all = TodaySummary.read(app, emptySet(), now)
+        val withoutHidden = TodaySummary.read(app, setOf("scroll"), now)
         assertThat(all.checks).isEqualTo(2)
         assertThat(all.usedMillis - withoutHidden.usedMillis).isEqualTo(scrolled)
         assertThat(scrolled).isGreaterThan(0)

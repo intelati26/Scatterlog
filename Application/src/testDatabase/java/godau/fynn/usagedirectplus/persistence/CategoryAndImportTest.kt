@@ -47,6 +47,12 @@ class CategoryAndImportTest {
         db.getUsageIntervalDao().insertNonOverlapping(listOf(UsageInterval(1000, 2000, "a")))
         val id = db.getCategoryDao().insert(StoredCategory(name = "🗾 Hobbies", color = 5, position = 0))
         db.getCategoryDao().setLimit(StoredCategoryLimit(id, 60, 15))
+        db.getCategoryDao().run { setAppLimit(StoredAppLimit(getApps().first { it.applicationId == "a" }.appId, 20, 5)) }
+        db.getInstallEventDao().insert("a", 500, false, "App A")
+        db.getInstallEventDao().insert("gone", 900, true, null, approximate = true)
+        db.getBatteryDao().insert(listOf(
+            BatteryReading(1_000, 80, -55, false), BatteryReading(61_000, 81, null, true), BatteryReading(9_000_000, 90, 250, true)
+        ))
         db.getCategoryDao().setApps(id, db.getCategoryDao().getApps().filter { it.applicationId == "a" }.map { it.appId })
     }
 
@@ -91,6 +97,11 @@ class CategoryAndImportTest {
         val category = target.getCategoryDao().getCategories().single()
         assertThat(category.name).isEqualTo("🗾 Hobbies")
         assertThat(target.getCategoryDao().getLimits()).containsExactly(StoredCategoryLimit(category.id, 60, 15))
+        assertThat(target.getInstallEventDao().getAll()).containsExactly(
+            InstallEvent("gone", 900, true, null, true, 0), InstallEvent("a", 500, false, "App A", false, 107)
+        ).inOrder()
+        val app = target.getCategoryDao().getApps().first { it.applicationId == "a" }.appId
+        assertThat(target.getCategoryDao().getAppLimits()).containsExactly(StoredAppLimit(app, 20, 5))
         assertThat(target.getCategoryDao().getApps().filter { it.categoryId == category.id }.map { it.applicationId })
             .containsExactly("a")
     }
@@ -103,6 +114,7 @@ class CategoryAndImportTest {
             it.execSQL("DROP TABLE categories")
             it.execSQL("DROP TABLE appCategories")
             it.execSQL("DROP TABLE categoryLimits")
+            it.execSQL("DROP TABLE appLimits")
             it.version = 9
         }
         DatabaseImport.import(context, file.inputStream(), target)
@@ -116,11 +128,53 @@ class CategoryAndImportTest {
         val file = context.getDatabasePath(SOURCE)
         SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use {
             it.execSQL("DROP TABLE categoryLimits")
+            it.execSQL("DROP TABLE appLimits")
             it.version = 10
         }
         source().apply {
             assertThat(getCategoryDao().getCategories()).hasSize(1)
             assertThat(getCategoryDao().getLimits()).isEmpty()
+            close()
+        }
+    }
+
+    @Test
+    fun appLimitsAreAddedToAnExistingDatabase() {
+        exportBytes()
+        SQLiteDatabase.openDatabase(context.getDatabasePath(SOURCE).path, null, SQLiteDatabase.OPEN_READWRITE).use {
+            it.execSQL("DROP TABLE appLimits")
+            it.version = 11
+        }
+        source().apply {
+            assertThat(getCategoryDao().getLimits()).hasSize(1)
+            assertThat(getCategoryDao().getAppLimits()).isEmpty()
+            assertThat(getUsageStatsDao().getTotalTimeUsed()).isEqualTo(157)
+            close()
+        }
+    }
+
+    @Test
+    fun batteryOfAnotherPhoneOnlyFillsTheGaps() {
+        val own = BatteryReading(9_600_000, 20, 300, false)
+        target.getBatteryDao().insert(listOf(own))
+        val bytes = exportBytes()
+        repeat(2) { DatabaseImport.import(context, bytes.inputStream(), target) }
+        assertThat(target.getBatteryDao().get(0, Long.MAX_VALUE))
+            .containsExactly(BatteryReading(1_000, 80, -55, false), BatteryReading(61_000, 81, null, true), own).inOrder()
+    }
+
+    @Test
+    fun installEventsAreAddedToAnExistingDatabase() {
+        exportBytes()
+        SQLiteDatabase.openDatabase(context.getDatabasePath(SOURCE).path, null, SQLiteDatabase.OPEN_READWRITE).use {
+            it.execSQL("DROP TABLE installEvents")
+            it.execSQL("DROP TABLE batteryReadings")
+            it.version = 12
+        }
+        source().apply {
+            assertThat(getInstallEventDao().getAll()).isEmpty()
+            assertThat(getBatteryDao().getStart()).isNull()
+            assertThat(getCategoryDao().getAppLimits()).hasSize(1)
             close()
         }
     }

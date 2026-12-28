@@ -93,6 +93,11 @@ class ExportSettingsActivity : AppCompatActivity() {
             prefs.edit().putBoolean(DatabaseExportWorker.PREF_EXPORT_COMPRESS, isChecked).apply()
         }
 
+        binding.exportCsvSwitch.isChecked = prefs.getBoolean(DatabaseExportWorker.PREF_EXPORT_CSV, false)
+        binding.exportCsvSwitch.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean(DatabaseExportWorker.PREF_EXPORT_CSV, isChecked).apply()
+        }
+
         // Restore toggle state
         val enabled = prefs.getBoolean(DatabaseExportWorker.PREF_EXPORT_ENABLED, false)
         binding.exportToggle.isChecked = enabled
@@ -158,6 +163,7 @@ class ExportSettingsActivity : AppCompatActivity() {
         binding.exportFixedFilenameSwitch.isEnabled = enabled
         binding.exportRemoveOldSwitch.isEnabled = enabled
         binding.exportCompressSwitch.isEnabled = enabled
+        binding.exportCsvSwitch.isEnabled = enabled
         binding.exportNowButton.isEnabled = enabled
     }
 

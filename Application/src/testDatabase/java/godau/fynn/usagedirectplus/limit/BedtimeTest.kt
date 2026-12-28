@@ -58,6 +58,11 @@ class BedtimeTest {
         assertThat(bedtime.isDue(now, 100 * minute, tonight to 90 * minute)).isFalse()
         assertThat(bedtime.isDue(now, 105 * minute, tonight to 90 * minute)).isTrue()
         assertThat(bedtime.copy(repeatMinutes = 0).isDue(now, 105 * minute, tonight to 90 * minute)).isFalse()
+        assertThat(bedtime.isDue(now, 500 * minute, tonight to LimitTracker.MUTED)).isFalse()
+        assertThat(bedtime.isDue(now, 500 * minute, tonight - 1 to LimitTracker.MUTED)).isTrue()
+        // Snoozed, which also brings back a reminder that comes only once
+        assertThat(bedtime.isDue(now, 149 * minute, tonight to 90 * minute, 150 * minute)).isFalse()
+        assertThat(bedtime.copy(repeatMinutes = 0).isDue(now, 150 * minute, tonight to 90 * minute, 150 * minute)).isTrue()
         assertThat(bedtime.copy(repeatMinutes = 0).isDue(now, 105 * minute, tonight - 1 to 90 * minute)).isTrue()
     }
 }

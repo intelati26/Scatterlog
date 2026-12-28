@@ -19,10 +19,14 @@ import com.google.android.material.tabs.TabLayout
 import godau.fynn.usagedirectplus.R
 import godau.fynn.usagedirectplus.databinding.ActivityCategoriesBinding
 import godau.fynn.usagedirectplus.databinding.RowCategoryBinding
+import godau.fynn.usagedirectplus.limit.DeviceLimits
+import godau.fynn.usagedirectplus.limit.LimitService
 import godau.fynn.usagedirectplus.limit.PopupPermission
 import godau.fynn.usagedirectplus.persistence.CategorizedApp
+import godau.fynn.usagedirectplus.persistence.EventLogRunnable
 import godau.fynn.usagedirectplus.persistence.HistoryDatabase
 import godau.fynn.usagedirectplus.persistence.StoredCategory
+import godau.fynn.usagedirectplus.wrapper.UsageStatsManagerWrapper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -85,7 +89,7 @@ class CategoryActivity : AppCompatActivity() {
         binding = ActivityCategoriesBinding.inflate(layoutInflater)
         setContentView(binding.root)
         sidebar = Sidebar(this, popupPermission) {
-            if (it == Section.APPS || it.isSetting) false
+            if (!it.isChart) false
             else {
                 open(it)
                 true
@@ -151,6 +155,10 @@ class CategoryActivity : AppCompatActivity() {
         super.onStart()
         lifecycleScope.launch {
             data = withContext(Dispatchers.IO) {
+                // Opened from a notification, nothing else has stored the latest usage yet
+                if (UsageStatsManagerWrapper.isPermissionGranted(this@CategoryActivity)) {
+                    EventLogRunnable(applicationContext).run()
+                }
                 withDatabase { database ->
                     val today = LocalDate.now()
                     val dao = database.getCategoryDao()
@@ -335,6 +343,7 @@ class CategoryActivity : AppCompatActivity() {
         binding.total.text = if (isToday || periods.isEmpty()) formatTime(total)
             else getString(R.string.category_total, describe(periods[period]), formatTime(total))
         val note = when {
+            isToday -> DeviceLimits.load(this).minutes.takeIf { it > 0 }?.let { describeLimit(total, it) }
             isHours && hour != ALL_HOURS -> getString(R.string.category_range, formatHour(hour), formatHour((hour + 1) % 24))
             !isToday && granularity != Granularity.DAY && total > 0 ->
                 getString(R.string.category_per_day, formatTime(total / periods[period].days))
@@ -342,9 +351,22 @@ class CategoryActivity : AppCompatActivity() {
         }
         binding.average.visibility = if (note != null) View.VISIBLE else View.GONE
         binding.average.text = note
+        val trend = if (isToday || isHours) null else periods.getOrNull(period)?.let { trend(data, it, highlighted) }
+        binding.trend.visibility = if (trend != null) View.VISIBLE else View.GONE
+        binding.trend.text = trend
 
         showHeatmap(isHours && granularity != Granularity.DAY, highlighted)
         showRows(entries, history, times, total, isToday)
+    }
+
+    /** Describes the change of the selected line, or of everything if none is. */
+    private fun trend(data: Data, period: Period, highlighted: CategoryChartView.Series?): String? {
+        val history = (if (section == Section.CATEGORY) appData?.history else data.history)?.get(Granularity.DAY) ?: return null
+        val trend = Trend.of(history, period, granularity, LocalDate.now()) { highlighted == null || it == highlighted.id }
+            ?: return null
+        val change = trend.describe(this, granularity)
+        val name = highlighted?.let { line -> entries().firstOrNull { it.id == line.id }?.name } ?: return change
+        return getString(R.string.category_total, name, change)
     }
 
     private fun showControls(isToday: Boolean, isHours: Boolean, periodCount: Int, hasData: Boolean) {
@@ -401,6 +423,8 @@ class CategoryActivity : AppCompatActivity() {
             row.detail.text = getString(
                 R.string.category_share, if (total == 0L) 0f else time * 100f / total, formatTime(time)
             )
+            val limit = if (isToday) entry.id?.let { data?.limits?.get(it) } else null
+            if (limit != null) showLimit(row, entry, time, limit)
             val isShown = isToday || entry.key !in hiddenLines
             if (!isToday) {
                 row.shown.visibility = View.VISIBLE
@@ -418,6 +442,25 @@ class CategoryActivity : AppCompatActivity() {
                 highlightedId = entry.id
                 if (isShown) render() else hide(hiddenLines - entry.key)
             }
+        }
+    }
+
+    private fun showLimit(row: RowCategoryBinding, entry: Entry, time: Long, limitMinutes: Int) {
+        row.limit.visibility = View.VISIBLE
+        row.limit.text = describeLimit(time, limitMinutes)
+        row.limitProgress.visibility = View.VISIBLE
+        row.limitProgress.setIndicatorColor(entry.color)
+        row.limitProgress.max = limitMinutes
+        row.limitProgress.progress = (time / 60_000).coerceAtMost(limitMinutes.toLong()).toInt()
+    }
+
+    private fun describeLimit(time: Long, limitMinutes: Int): String {
+        val used = time / 60_000
+        val limit = LimitService.formatMinutes(this, limitMinutes.toLong())
+        return when {
+            used < limitMinutes -> getString(R.string.limit_left, LimitService.formatMinutes(this, limitMinutes - used), limit)
+            used == limitMinutes.toLong() -> getString(R.string.limit_reached, limit)
+            else -> getString(R.string.limit_over, LimitService.formatMinutes(this, used - limitMinutes), limit)
         }
     }
 

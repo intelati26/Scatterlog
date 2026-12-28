@@ -16,9 +16,16 @@ enum class Section(@StringRes val title: Int, @DrawableRes val icon: Int, val gr
     MONTH(R.string.section_month, R.drawable.ic_section_month, Granularity.MONTH),
     CATEGORY(R.string.section_category, R.drawable.ic_section_category),
     TIME_OF_DAY(R.string.section_time, R.drawable.ic_section_time),
+    INSTALLS(R.string.section_installs, R.drawable.ic_section_installs),
+    BATTERY(R.string.section_battery, R.drawable.ic_section_battery),
+    NOTIFICATIONS(R.string.section_notifications, R.drawable.ic_section_notifications),
     APP_CATEGORIES(R.string.section_app_categories, R.drawable.ic_section_app_categories),
     MANAGE(R.string.section_manage, R.drawable.ic_section_manage),
+    DEVICE_LIMITS(R.string.section_device_limits, R.drawable.ic_section_device_limits),
     BEDTIME(R.string.bedtime_title, R.drawable.ic_section_bedtime);
 
-    val isSetting get() = this == APP_CATEGORIES || this == MANAGE || this == BEDTIME
+    /** Whether it is a part of [CategoryActivity] */
+    val isChart get() = this != APPS && this != INSTALLS && this != BATTERY && this != NOTIFICATIONS && !isSetting
+
+    val isSetting get() = this == APP_CATEGORIES || this == MANAGE || this == DEVICE_LIMITS || this == BEDTIME
 }

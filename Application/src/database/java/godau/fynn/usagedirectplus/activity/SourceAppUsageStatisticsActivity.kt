@@ -32,10 +32,13 @@ import androidx.lifecycle.lifecycleScope
 import androidx.viewpager.widget.ViewPager
 import godau.fynn.usagedirectplus.DebugMenu
 import godau.fynn.usagedirectplus.R
+import godau.fynn.usagedirectplus.battery.BatteryLog
 import godau.fynn.usagedirectplus.databinding.ActivityAppUsageStatisticsBinding
 import godau.fynn.usagedirectplus.SimpleUsageStat
+import godau.fynn.usagedirectplus.category.Granularity
 import godau.fynn.usagedirectplus.category.Section
 import godau.fynn.usagedirectplus.category.Sidebar
+import godau.fynn.usagedirectplus.limit.DigestWorker
 import godau.fynn.usagedirectplus.limit.LimitService
 import godau.fynn.usagedirectplus.limit.PopupPermission
 import godau.fynn.usagedirectplus.persistence.DatabaseImport
@@ -92,7 +95,10 @@ class SourceAppUsageStatisticsActivity : AppUsageStatisticsActivity() {
         sidebar = Sidebar(this, popupPermission) { it == Section.APPS }
         sidebar.mark(Section.APPS)
 
-        lifecycleScope.launch(Dispatchers.IO) { LimitService.refresh(applicationContext) }
+        lifecycleScope.launch(Dispatchers.IO) {
+            LimitService.refresh(applicationContext)
+            BatteryLog.refresh(applicationContext)
+        }
     }
 
     override fun prepare() {
@@ -134,6 +140,14 @@ class SourceAppUsageStatisticsActivity : AppUsageStatisticsActivity() {
                 LimitService.setSummaryEnabled(this, enable)
                 if (enable) popupPermission.requestNotifications()
                 lifecycleScope.launch(Dispatchers.IO) { LimitService.refresh(applicationContext) }
+            }
+
+            R.id.menu_digest_daily, R.id.menu_digest_weekly -> {
+                val enable = !item.isChecked
+                item.isChecked = enable
+                val granularity = if (item.itemId == R.id.menu_digest_daily) Granularity.DAY else Granularity.WEEK
+                DigestWorker.setEnabled(applicationContext, granularity, enable)
+                if (enable) popupPermission.requestNotifications()
             }
 
             R.id.menu_import_database ->
@@ -228,6 +242,8 @@ class SourceAppUsageStatisticsActivity : AppUsageStatisticsActivity() {
 
         super.onCreateOptionsMenu(menu)
         menu.findItem(R.id.menu_summary).isChecked = LimitService.isSummaryEnabled(this)
+        menu.findItem(R.id.menu_digest_daily).isChecked = DigestWorker.isEnabled(this, Granularity.DAY)
+        menu.findItem(R.id.menu_digest_weekly).isChecked = DigestWorker.isEnabled(this, Granularity.WEEK)
         return true
     }
 

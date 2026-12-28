@@ -18,6 +18,15 @@ class PackagingTest {
         assertThat(BuildConfig.APPLICATION_ID).isEqualTo("app.scatterlog.debug")
     }
 
+    /** Without it, nothing that is recorded can be sent anywhere. Covers what libraries add, too. */
+    @Test
+    fun appCannotAccessTheInternet() {
+        val permissions = context.packageManager
+            .getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.toList()
+        assertThat(permissions).contains(android.Manifest.permission.PACKAGE_USAGE_STATS)
+        assertThat(permissions).doesNotContain(android.Manifest.permission.INTERNET)
+    }
+
     @Test
     fun noAccessibilityServiceIsDeclared() {
         val services = context.packageManager

@@ -23,6 +23,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
+    <!-- What is recorded here, above all notifications, must not leave the device. No library may change that. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+
     <application>
 
         <activity
@@ -61,6 +64,44 @@
             android:parentActivityName=".category.CategoryActivity"
             android:label="@string/category_manage" />
 
+        <activity
+            android:name=".install.InstallHistoryActivity"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|uiMode|screenSize|smallestScreenSize"
+            android:parentActivityName=".category.CategoryActivity"
+            android:label="@string/section_installs" />
+
+        <activity
+            android:name=".battery.BatteryHistoryActivity"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|uiMode|screenSize|smallestScreenSize"
+            android:parentActivityName=".category.CategoryActivity"
+            android:label="@string/section_battery" />
+
+        <activity
+            android:name=".notification.NotificationHistoryActivity"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|uiMode|screenSize|smallestScreenSize"
+            android:exported="false"
+            android:parentActivityName=".category.CategoryActivity"
+            android:label="@string/section_notifications" />
+
+        <service
+            android:name=".notification.NotificationLogService"
+            android:exported="true"
+            android:label="@string/section_notifications"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".install.RemovalReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_FULLY_REMOVED" />
+                <data android:scheme="package" />
+            </intent-filter>
+        </receiver>
+
         <service
             android:name=".limit.LimitService"
             android:exported="false"
@@ -91,6 +132,16 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider"
                 android:resource="@xml/widget_time_today" />
+        </receiver>
+
+        <receiver android:name=".widget.CategoryWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_categories_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_categories" />
         </receiver>
 
     </application>

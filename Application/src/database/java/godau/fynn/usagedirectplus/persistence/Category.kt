@@ -34,6 +34,15 @@ data class StoredCategoryLimit(
     val repeatMinutes: Int
 )
 
+/** The same as [StoredCategoryLimit] for a single app. */
+@Entity(tableName = "appLimits")
+data class StoredAppLimit(
+    @PrimaryKey
+    val appId: Long,
+    val limitMinutes: Int,
+    val repeatMinutes: Int
+)
+
 /** Time spent in one category on one day. [categoryId] is null for apps without a category. */
 data class CategoryDay(val day: Long, val categoryId: Long?, val timeUsed: Long)
 

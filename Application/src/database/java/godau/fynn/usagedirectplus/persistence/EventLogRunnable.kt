@@ -8,8 +8,10 @@ import android.app.usage.UsageStatsManager
 import android.content.ComponentName
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import android.widget.Toast
 import godau.fynn.usagedirectplus.R
+import godau.fynn.usagedirectplus.install.InstallLog
 import godau.fynn.usagedirectplus.persistence.HistoryDatabase.Companion.DATABASE_NAME
 import godau.fynn.usagedirectplus.wrapper.ComponentForegroundStat
 import godau.fynn.usagedirectplus.wrapper.EventLogWrapper
@@ -20,7 +22,10 @@ import java.time.ZoneId
 
 class EventLogRunnable(private val context: Context) : Runnable {
 
-    override fun run() {
+    /** Several screens and the scheduled job can ask for this at once, but must not write the same events twice. */
+    override fun run() = synchronized(LOCK) { write() }
+
+    private fun write() {
         val sharedPreferences = context.getSharedPreferences(DATABASE_NAME, Context.MODE_PRIVATE)
         val since = sharedPreferences.getLong("lastWrite", 0)
 
@@ -71,6 +76,12 @@ class EventLogRunnable(private val context: Context) : Runnable {
 
         database.getLastUsedDao().insert(consumer.applicationLastUsedMap)
 
+        try {
+            InstallLog.sync(context, database)
+        } catch (e: RuntimeException) {
+            Log.e("EventLogRunnable", "Could not record installed apps", e) // usage matters more
+        }
+
         database.close()
 
         sharedPreferences.edit().putLong("lastWrite", System.currentTimeMillis()).apply()
@@ -120,7 +131,7 @@ class EventLogRunnable(private val context: Context) : Runnable {
      */
     private fun schedule() {
         val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
-        val scheduled = scheduler.allPendingJobs.size > 0
+        val scheduled = scheduler.getPendingJob(EventLogService.JOB_ID) != null // others are for exports and the like
 
         if (!scheduled) {
             // Schedule job
@@ -143,6 +154,8 @@ class EventLogRunnable(private val context: Context) : Runnable {
     }
 
     companion object {
+        private val LOCK = Any()
+
         /**
          * Converts a list of ComponentForegroundStats into UsageInterval entities.
          */

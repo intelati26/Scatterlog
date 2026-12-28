@@ -27,6 +27,14 @@
         android:checkable="true"
         android:title="@string/summary_title"
         app:showAsAction="never" />
+    <item android:id="@+id/menu_digest_daily"
+        android:checkable="true"
+        android:title="@string/digest_daily"
+        app:showAsAction="never" />
+    <item android:id="@+id/menu_digest_weekly"
+        android:checkable="true"
+        android:title="@string/digest_weekly"
+        app:showAsAction="never" />
     <item android:id="@+id/menu_color"
         android:title="@string/menu_color"
         android:icon="@drawable/ic_colors"

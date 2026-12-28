@@ -110,6 +110,15 @@
                 android:visibility="gone" />
 
             <TextView
+                android:id="@+id/trend"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:paddingHorizontal="16dp"
+                android:paddingBottom="8dp"
+                android:visibility="gone" />
+
+            <TextView
                 android:id="@+id/empty"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

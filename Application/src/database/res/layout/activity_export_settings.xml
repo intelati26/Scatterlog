@@ -84,6 +84,13 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="@string/export_settings_compress"
+        android:layout_marginBottom="16dp" />
+
+    <Switch
+        android:id="@+id/export_csv_switch"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/export_settings_csv"
         android:layout_marginBottom="24dp" />
 
     <Button

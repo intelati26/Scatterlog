@@ -3,8 +3,11 @@
 
 package godau.fynn.usagedirectplus.category
 
+import android.app.AppOpsManager
 import android.app.Application
+import android.content.Context
 import android.os.Looper
+import android.os.Process
 import android.view.View
 import android.view.ViewGroup
 import android.widget.CheckBox
@@ -13,8 +16,10 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import godau.fynn.usagedirectplus.R
 import godau.fynn.usagedirectplus.SimpleUsageStat
+import godau.fynn.usagedirectplus.limit.DeviceLimits
 import godau.fynn.usagedirectplus.persistence.HistoryDatabase
 import godau.fynn.usagedirectplus.persistence.StoredCategory
+import godau.fynn.usagedirectplus.persistence.StoredCategoryLimit
 import godau.fynn.usagedirectplus.persistence.UsageInterval
 import org.junit.After
 import org.junit.Before
@@ -54,9 +59,16 @@ class CategoryActivityTest {
         return (0 until list.childCount).map { list.getChildAt(it).findViewById<TextView>(R.id.name).text.toString() }
     }
 
+    private fun allowUsageAccess(allowed: Boolean) = shadowOf(app.getSystemService(AppOpsManager::class.java)).setMode(
+        AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), app.packageName,
+        if (allowed) AppOpsManager.MODE_ALLOWED else AppOpsManager.MODE_IGNORED
+    )
+
     /** Two hours and a half of scrolling today, and one minute of something without a category. */
     @Before
     fun setUp() {
+        // Otherwise today is replaced with what the simulated system has logged
+        allowUsageAccess(false)
         val setup = Thread {
             HistoryDatabase.get(app).apply {
                 val today = LocalDate.now()
@@ -92,6 +104,67 @@ class CategoryActivityTest {
         assertThat(boxes(reopened).map { it.isChecked }).containsExactly(true, true)
         reopened.findViewById<View>(R.id.all_lines).performClick()
         assertThat(boxes(reopened).map { it.isChecked }).containsExactly(false, false)
+    }
+
+    private fun inDatabase(action: (HistoryDatabase) -> Unit) = Thread {
+        HistoryDatabase.get(app).apply { action(this); close() }
+    }.run { start(); join() }
+
+    private fun text(activity: CategoryActivity, id: Int): String? =
+        activity.findViewById<TextView>(id).takeIf { it.visibility == View.VISIBLE }?.text?.toString()
+
+    @Test
+    fun todayShowsWhatIsLeftOfALimit() {
+        assertThat(text(open(Section.TODAY), R.id.limit)).isNull()
+
+        fun limit(minutes: Int) = inDatabase { database ->
+            val dao = database.getCategoryDao()
+            dao.setLimit(StoredCategoryLimit(dao.getCategories().single().id, minutes, 0))
+        }
+        limit(180)
+        assertThat(text(open(Section.TODAY), R.id.limit)).isEqualTo("30 minutes left of 3h 0m")
+        limit(150)
+        assertThat(text(open(Section.TODAY), R.id.limit)).isEqualTo("Limit of 2h 30m reached")
+        limit(60)
+        assertThat(text(open(Section.TODAY), R.id.limit)).isEqualTo("1h 30m over the limit of 1h 0m")
+        // Only a single day can be held against a daily limit
+        assertThat(text(open(Section.WEEK), R.id.limit)).isNull()
+    }
+
+    @Test
+    fun todayShowsWhatIsLeftOfTheDeviceLimit() {
+        assertThat(text(open(Section.TODAY), R.id.average)).isNull()
+        DeviceLimits(180, 0, 0, 0).save(app)
+        assertThat(text(open(Section.TODAY), R.id.average)).isEqualTo("29 minutes left of 3h 0m")
+    }
+
+    @Test
+    fun trendFollowsTheSelectedLine() {
+        val yesterday = LocalDate.now().toEpochDay() - 1
+        inDatabase {
+            it.getUsageStatsDao().insert(listOf(
+                SimpleUsageStat(yesterday - 20, 600_000, "scroll", false),
+                SimpleUsageStat(yesterday - 7, 600_000, "scroll", false), SimpleUsageStat(yesterday - 7, 600_000, "other", false),
+                SimpleUsageStat(yesterday, 300_000, "scroll", false), SimpleUsageStat(yesterday, 1_200_000, "other", false)
+            ))
+        }
+        val activity = open(Section.DAY)
+        assertThat(text(activity, R.id.trend)).isNull() // today is not over
+        activity.findViewById<View>(R.id.previous).performClick()
+        assertThat(text(activity, R.id.trend)).isEqualTo("25% more than a week earlier")
+        val row = names(activity).indexOf("Doomscroll")
+        activity.findViewById<ViewGroup>(R.id.list).getChildAt(row).performClick()
+        assertThat(text(activity, R.id.trend)).isEqualTo("Doomscroll: 50% less than a week earlier")
+    }
+
+    /** Opened from the notification, it used to show what the last sync had stored up to six hours ago. */
+    @Test
+    fun latestUsageIsStoredWhenOpened() {
+        allowUsageAccess(true)
+        val before = System.currentTimeMillis()
+        open(Section.TODAY)
+        val lastWrite = app.getSharedPreferences(HistoryDatabase.DATABASE_NAME, Context.MODE_PRIVATE).getLong("lastWrite", 0)
+        assertThat(lastWrite).isAtLeast(before)
     }
 
     @Test

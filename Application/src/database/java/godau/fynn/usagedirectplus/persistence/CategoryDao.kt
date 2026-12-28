@@ -63,6 +63,23 @@ abstract class CategoryDao {
     @Query("DELETE FROM categoryLimits WHERE categoryId = :categoryId")
     abstract fun clearLimit(categoryId: Long)
 
+    @Query("SELECT * FROM appLimits")
+    abstract fun getAppLimits(): List<StoredAppLimit>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract fun setAppLimit(limit: StoredAppLimit)
+
+    @Query("DELETE FROM appLimits WHERE appId = :appId")
+    abstract fun clearAppLimit(appId: Long)
+
+    @Query(
+        "SELECT apps.id AS appId, apps.applicationId AS applicationId, NULL AS categoryId, SUM(usageStats.timeUsed) AS timeUsed " +
+            "FROM usageStats JOIN apps ON apps.id = usageStats.appId " +
+            "WHERE usageStats.hidden = 0 AND usageStats.timeUsed > 0 AND usageStats.day BETWEEN :firstDay AND :lastDay " +
+            "GROUP BY apps.id ORDER BY timeUsed DESC, applicationId LIMIT :count"
+    )
+    abstract fun getTopApps(firstDay: Long, lastDay: Long, count: Int): List<CategorizedApp>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     protected abstract fun assign(assignments: List<StoredAppCategory>)
 

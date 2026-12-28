@@ -11,6 +11,26 @@
         android:text="@string/export_dialog_description"
         android:layout_marginBottom="16dp" />
 
+    <RadioGroup
+        android:id="@+id/export_format"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="16dp">
+
+        <RadioButton
+            android:id="@+id/export_format_database"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:text="@string/export_format_database" />
+
+        <RadioButton
+            android:id="@+id/export_format_csv"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/export_format_csv" />
+    </RadioGroup>
+
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"

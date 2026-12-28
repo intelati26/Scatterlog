@@ -13,11 +13,21 @@ Added in ScatterLog (since December 2026):
 - Your own app categories, with today's split and their history by day, week or month as percentages, lines or bars
 - Usage by category with the apps in it, and by time of day with a heatmap of the week
 - Choose which categories a chart shows, and compare one with its daily limit
-- Daily limits per category, with a popup over the app you are using once you reach one
+- Each day, week or month compared with the one before, in total or for a selected category or app
+- Today's progress towards each daily limit
+- Daily limits per app, per category and for the whole device, with a popup over the app you are using once you reach one
+- Daily limit for how often you check the device
+- Reminders can be silenced for a while or for the rest of the day
+- Optional daily and weekly digest in the morning
 - Optional bedtime reminder on the evenings you choose, shown while you are using the phone
 - Optional notification with today's usage and how often you checked the device
 - Import of exported databases, including those made by UsageDirectPlus
 - Import of the ZIP file exported by "App Usage - Manage/Track Usage" (not affiliated with that app)
+- Export as CSV tables for spreadsheets, on demand or on a schedule
+- History of installed and removed apps
+- Battery history with charge, temperature and charging times
+- Optional notification history that stays on the phone, with search
+- Widget with today's categories and their limits
 - Exports always include the most recent data
 
 From UsageDirectPlus and usageDirect:
@@ -34,7 +44,12 @@ From UsageDirectPlus and usageDirect:
 | List of installed apps | App names and icons |
 | Display over other apps | Limit and bedtime popups. Optional: without it you get a notification |
 | Notifications, foreground service | Limits, bedtime and today's usage |
+| Notification access | Notification history. Optional, and off until you allow it |
 | Run at startup | Keeping limits active after a restart |
+
+ScatterLog does not ask for internet access, and the build removes that permission should a library add it.
+
+Notifications are kept in a file of their own (`no_backup/notifications.db`). It is not part of any export, automatic or not, nor of Android's cloud backup or transfer to another phone. That also means they are gone once the app is uninstalled. Usage history, on the other hand, is part of Android's backup if you have that switched on.
 
 ## Building
 
@@ -50,7 +65,7 @@ The APK is written to `Application/build/outputs/apk/database/debug/`. The `data
 
 Run the tests with `./gradlew :Application:testDatabaseDebugUnitTest :Application:testSystemDebugUnitTest`.
 
-## Database schema (v11)
+## Database schema (v14)
 
 ### Tables from usageDirect
 - **usageStats** — daily aggregate usage per app (day, timeUsed, applicationId, hidden)
@@ -79,7 +94,9 @@ Index: `timestamp`
 ### Tables added by ScatterLog
 - **categories**: name, color and position of each category
 - **appCategories**: which category an app belongs to
-- **categoryLimits**: minutes per day, and minutes until the next reminder
+- **categoryLimits**, **appLimits**: minutes per day, and minutes until the next reminder
+- **installEvents**: when apps were installed or removed, with their name at that time
+- **batteryReadings**: charge in percent, temperature in tenths of a degree Celsius, and whether it was plugged in
 
 ## Verification queries
 

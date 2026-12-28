@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.view.LayoutInflater
+import android.view.View
 import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.documentfile.provider.DocumentFile
@@ -12,6 +13,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import godau.fynn.usagedirectplus.R
 import godau.fynn.usagedirectplus.activity.SourceAppUsageStatisticsActivity
 import godau.fynn.usagedirectplus.databinding.DialogExportBinding
+import godau.fynn.usagedirectplus.persistence.CsvExport
 import godau.fynn.usagedirectplus.persistence.Export
 import godau.fynn.usagedirectplus.persistence.ExportDirectoryMemory
 import godau.fynn.usagedirectplus.persistence.ExportResult
@@ -38,6 +40,11 @@ class ExportDialog(
 
         binding.exportDirectoryButton.setOnClickListener {
             directoryPickerLauncher.launch(selectedDirectoryUri)
+        }
+
+        binding.exportFormat.setOnCheckedChangeListener { _, id ->
+            // The tables come in a ZIP file, which is compressed already
+            binding.exportCompressSwitch.visibility = if (id == R.id.export_format_csv) View.GONE else View.VISIBLE
         }
 
         setPositiveButton(R.string.go, null)
@@ -75,11 +82,13 @@ class ExportDialog(
                 return@setOnClickListener
             }
 
+            val asCsv = binding.exportFormatCsv.isChecked
             val compress = binding.exportCompressSwitch.isChecked
 
             activity.lifecycleScope.launch(Dispatchers.IO) {
                 try {
-                    val result = Export.exportToDirectory(activity, directory, compress)
+                    val result = if (asCsv) CsvExport.exportToDirectory(activity, directory)
+                        else Export.exportToDirectory(activity, directory, compress)
                     withContext(Dispatchers.Main) {
                         dialog.dismiss()
                         showShareDialog(result)

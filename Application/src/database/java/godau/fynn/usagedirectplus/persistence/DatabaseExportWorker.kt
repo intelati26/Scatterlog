@@ -1,6 +1,8 @@
 package godau.fynn.usagedirectplus.persistence
 
 import android.content.Context
+import android.content.SharedPreferences
+import android.net.Uri
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import androidx.work.Constraints
@@ -9,6 +11,7 @@ import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import godau.fynn.usagedirectplus.wrapper.UsageStatsManagerWrapper
 import java.io.FileInputStream
 import java.io.IOException
 import java.io.OutputStream
@@ -21,6 +24,33 @@ import java.util.zip.GZIPOutputStream
 class DatabaseExportWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
 
     override fun doWork(): Result {
+        try {
+            if (UsageStatsManagerWrapper.isPermissionGranted(applicationContext)) EventLogRunnable(applicationContext).run()
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "Could not add the latest usage", e) // the rest is still worth exporting
+        }
+        val result = exportDatabase()
+        val prefs = applicationContext.getSharedPreferences(HistoryDatabase.DATABASE_NAME, Context.MODE_PRIVATE)
+        if (result != Result.success() || !prefs.getBoolean(PREF_EXPORT_CSV, false)) return result
+        return exportTables(prefs)
+    }
+
+    private fun exportTables(prefs: SharedPreferences): Result {
+        val directory = DocumentFile.fromTreeUri(applicationContext, Uri.parse(prefs.getString(PREF_EXPORT_URI, null)))
+            ?: return Result.failure()
+        return try {
+            CsvExport.exportToDirectory(
+                applicationContext, directory,
+                prefs.getBoolean(PREF_EXPORT_FIXED_FILENAME, false), prefs.getBoolean(PREF_EXPORT_REMOVE_OLD, false)
+            )
+            Result.success()
+        } catch (e: IOException) {
+            Log.e(TAG, "CSV export failed", e)
+            Result.failure()
+        }
+    }
+
+    private fun exportDatabase(): Result {
         val context = applicationContext
         val prefs = context.getSharedPreferences(HistoryDatabase.DATABASE_NAME, Context.MODE_PRIVATE)
         val uriString = prefs.getString(PREF_EXPORT_URI, null)
@@ -30,7 +60,7 @@ class DatabaseExportWorker(context: Context, params: WorkerParameters) : Worker(
             return Result.failure()
         }
 
-        val treeUri = android.net.Uri.parse(uriString)
+        val treeUri = Uri.parse(uriString)
         val directory = DocumentFile.fromTreeUri(context, treeUri)
         if (directory == null || !directory.exists() || !directory.canWrite()) {
             Log.e(TAG, "Export directory not accessible")
@@ -102,6 +132,7 @@ class DatabaseExportWorker(context: Context, params: WorkerParameters) : Worker(
         const val PREF_EXPORT_FIXED_FILENAME = "export_fixed_filename"
         const val PREF_EXPORT_REMOVE_OLD = "export_remove_old"
         const val PREF_EXPORT_COMPRESS = "export_compress"
+        const val PREF_EXPORT_CSV = "export_csv"
         private const val FIXED_FILENAME = "usageDirectPlus.sqlite3"
         private const val FIXED_FILENAME_GZ = "usageDirectPlus.sqlite3.gz"
         private const val MIME_TYPE = "application/vnd.sqlite3"

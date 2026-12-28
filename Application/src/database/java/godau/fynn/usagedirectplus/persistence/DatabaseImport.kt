@@ -14,6 +14,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.util.TreeMap
+import java.util.TreeSet
 import java.util.zip.GZIPInputStream
 
 /**
@@ -101,6 +102,8 @@ object DatabaseImport {
         return file.inputStream().use { it.read(header) } == magic.size && header.contentEquals(magic)
     }
 
+    private const val BATTERY_INTERVAL = 20 * 60_000L
+
     private fun merge(from: SupportSQLiteDatabase, to: SupportSQLiteDatabase) {
         from.each("SELECT applicationId FROM apps") {
             to.execSQL("INSERT OR IGNORE INTO apps(applicationId) VALUES (?)", arrayOf(getString(0)))
@@ -182,6 +185,33 @@ object DatabaseImport {
             to.execSQL(
                 "INSERT OR IGNORE INTO categoryLimits(categoryId, limitMinutes, repeatMinutes) VALUES (?, ?, ?)",
                 arrayOf(category, getInt(1), getInt(2))
+            )
+        }
+
+        from.each("SELECT appId, limitMinutes, repeatMinutes FROM appLimits") {
+            val app = apps[getLong(0)] ?: return@each
+            to.execSQL(
+                "INSERT OR IGNORE INTO appLimits(appId, limitMinutes, repeatMinutes) VALUES (?, ?, ?)",
+                arrayOf(app, getInt(1), getInt(2))
+            )
+        }
+
+        from.each("SELECT appId, timestamp, removed, label, approximate FROM installEvents") {
+            val app = apps[getLong(0)] ?: return@each
+            to.execSQL(
+                "INSERT OR IGNORE INTO installEvents(appId, timestamp, removed, label, approximate) VALUES (?, ?, ?, ?, ?)",
+                arrayOf<Any?>(app, getLong(1), getInt(2), getString(3), getInt(4))
+            )
+        }
+
+        // Those of two phones at the same time would only make a zigzag
+        val readings = TreeSet<Long>()
+        to.each("SELECT timestamp FROM batteryReadings") { readings += getLong(0) }
+        from.each("SELECT timestamp, level, temperature, plugged FROM batteryReadings") {
+            val time = getLong(0)
+            if (readings.subSet(time - BATTERY_INTERVAL, time + BATTERY_INTERVAL).isEmpty()) to.execSQL(
+                "INSERT INTO batteryReadings(timestamp, level, temperature, plugged) VALUES (?, ?, ?, ?)",
+                arrayOf<Any?>(time, getInt(1), if (isNull(2)) null else getInt(2), getInt(3))
             )
         }
 
