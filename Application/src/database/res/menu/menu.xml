@@ -27,6 +27,10 @@
         android:checkable="true"
         android:title="@string/summary_title"
         app:showAsAction="never" />
+    <item android:id="@+id/menu_timer"
+        android:checkable="true"
+        android:title="@string/timer_title"
+        app:showAsAction="never" />
     <item android:id="@+id/menu_digest_daily"
         android:checkable="true"
         android:title="@string/digest_daily"

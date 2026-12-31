@@ -9,12 +9,19 @@ import android.app.NotificationManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.ResolveInfo
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.Chronometer
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
+import com.google.common.collect.Range
 import com.google.common.truth.Truth.assertThat
 import godau.fynn.usagedirectplus.R
 import godau.fynn.usagedirectplus.SimpleUsageStat
@@ -304,6 +311,95 @@ class LimitTest {
         }).isTrue()
         assertThat(title).isEqualTo("Time for bed")
         assertThat(Bedtime.lastReminder(app)).isNotNull()
+    }
+
+    private fun timer() = popup() as? Chronometer
+
+    @Test
+    fun timerShowsTodaysTimeInTheAppInUse() {
+        LimitService.setTimerEnabled(app, true)
+        var used = 0L
+        assertThat(runService("other", true) {
+            timer()?.let { used = SystemClock.elapsedRealtime() - it.base }; timer() != null
+        }).isTrue()
+        assertThat(used).isIn(Range.closed(1_000L, 30_000L)) // not the five minutes of the other app
+        assertThat(timer()).isNull() // gone together with the service
+    }
+
+    /** The service keeps running for the notification, so its end does not take the timer away. */
+    @Test
+    fun timerDisappearsWhenTurnedOff() {
+        LimitService.setSummaryEnabled(app, true)
+        LimitService.setTimerEnabled(app, true)
+        assertThat(runService("other", true) { timer() != null }).isTrue()
+        ShadowSettings.setCanDrawOverlays(true)
+        val service = Robolectric.buildService(LimitService::class.java).create().startCommand(0, 1)
+        fun waitFor(condition: () -> Boolean) = (1..50).any {
+            Thread.sleep(100)
+            shadowOf(Looper.getMainLooper()).idle()
+            condition()
+        }
+        try {
+            assertThat(waitFor { timer() != null }).isTrue()
+            LimitService.setTimerEnabled(app, false)
+            service.startCommand(0, 2)
+            assertThat(waitFor { timer() == null }).isTrue()
+            assertThat(shadowOf(service.get()).isStoppedBySelf).isFalse()
+        } finally {
+            service.destroy()
+        }
+    }
+
+    @Test
+    fun noTimerForHiddenAppsOrWithoutThePermission() {
+        LimitService.setTimerEnabled(app, true)
+        assertThat(runService("other", false) { popup() != null }).isFalse()
+        assertThat(runService("other", true, more = {
+            getUsageStatsDao().markHidden(SimpleUsageStat(1, 1, "other", false))
+        }) { popup() != null }).isFalse()
+    }
+
+    @Test
+    fun noTimerOnTheHomeScreen() {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        shadowOf(app.packageManager).addResolveInfoForIntent(home, ResolveInfo().apply {
+            activityInfo = ActivityInfo().apply { packageName = "other"; name = "other.Main" }
+        })
+        LimitService.setTimerEnabled(app, true)
+        assertThat(runService("other", true) { popup() != null }).isFalse()
+    }
+
+    @Test
+    fun timerStaysWhereItWasDraggedTo() {
+        ShadowSettings.setCanDrawOverlays(true)
+        val timer = FloatingTimer(app)
+        timer.show("game", 65_000)
+        val view = timer()!!
+        assertThat(view.text.toString()).isEqualTo("01:05")
+        val base = view.base
+        timer.show("game", 66_000) // rounding, not another app
+        assertThat(view.base).isEqualTo(base)
+        timer.show("web", 66_000)
+        assertThat(view.text.toString()).isEqualTo("01:06")
+        timer.show("web", 3_600_000)
+        assertThat(view.text.toString()).isEqualTo("1:00:00")
+
+        fun touch(action: Int, x: Float, y: Float) = view.dispatchTouchEvent(MotionEvent.obtain(0, 0, action, x, y, 0))
+        fun position() = (timer()!!.layoutParams as WindowManager.LayoutParams).let { it.x to it.y }
+        touch(MotionEvent.ACTION_DOWN, 300f, 100f)
+        touch(MotionEvent.ACTION_MOVE, 200f, 180f)
+        touch(MotionEvent.ACTION_UP, 200f, 180f)
+        val moved = position()
+        assertThat(shadowOf(app).nextStartedActivity).isNull()
+        timer.hide()
+        assertThat(timer()).isNull()
+        timer.show("web", 0)
+        assertThat(position()).isEqualTo(moved)
+        assertThat(moved.first).isEqualTo(app.resources.displayMetrics.widthPixels - view.width - 100)
+
+        timer()!!.performClick()
+        assertThat(shadowOf(app).nextStartedActivity).isNotNull()
+        timer.hide()
     }
 
     @Test

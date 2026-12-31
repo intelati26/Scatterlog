@@ -17,10 +17,11 @@ import com.google.common.truth.Truth.assertThat
 import godau.fynn.usagedirectplus.R
 import godau.fynn.usagedirectplus.SimpleUsageStat
 import godau.fynn.usagedirectplus.persistence.HistoryDatabase
+import godau.fynn.usagedirectplus.persistence.StoredAppLimit
 import godau.fynn.usagedirectplus.persistence.StoredCategory
 import godau.fynn.usagedirectplus.persistence.StoredCategoryLimit
-import godau.fynn.usagedirectplus.widget.CategoryWidgetProvider.Companion.rowCount
-import godau.fynn.usagedirectplus.widget.CategoryWidgetProvider.Row
+import godau.fynn.usagedirectplus.widget.TodayWidgetProvider.Companion.rowCount
+import godau.fynn.usagedirectplus.widget.TodayWidgetProvider.Row
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,7 +41,7 @@ class CategoryWidgetTest {
     fun tearDown() { app.deleteDatabase(HistoryDatabase.DATABASE_NAME) }
 
     private fun show(rows: List<Row>, count: Int): Pair<View, List<String>> {
-        val view = CategoryWidgetProvider.views(app, rows, count).apply(app, FrameLayout(app))
+        val view = CategoryWidgetProvider().views(app, rows, count).apply(app, FrameLayout(app))
         val list = view.findViewById<ViewGroup>(R.id.widget_rows)
         return view to (0 until list.childCount).map { list.getChildAt(it) }.map {
             "${it.findViewById<TextView>(R.id.widget_name).text}: ${it.findViewById<TextView>(R.id.widget_time).text}"
@@ -57,6 +58,20 @@ class CategoryWidgetTest {
         assertThat(view.findViewById<TextView>(R.id.widget_total).text.toString()).isEqualTo("1h 40m today")
         assertThat(view.findViewById<View>(R.id.widget_empty).visibility).isEqualTo(View.GONE)
         assertThat(show(emptyList(), 2).first.findViewById<View>(R.id.widget_empty).visibility).isEqualTo(View.VISIBLE)
+    }
+
+    @Test
+    fun shortUsageIsNotShownAsNone() {
+        assertThat(show(listOf(Row("Web", 2, minute, null), Row("Games", 1, 5_000, 90)), 2).second)
+            .containsExactly("Web: 1 minute", "Games: < 1 minute of 1h 30m").inOrder()
+    }
+
+    /** The launcher shows nothing if a preview has a view that widgets do not support. */
+    @Test
+    fun previewsCanBeShownByTheLauncher() {
+        for (layout in listOf(R.layout.widget_apps_preview, R.layout.widget_categories_preview)) {
+            assertThat(android.widget.RemoteViews(app.packageName, layout).apply(app, FrameLayout(app))).isNotNull()
+        }
     }
 
     @Test
@@ -81,6 +96,7 @@ class CategoryWidgetTest {
         session("secret", 8, 20)
         val now = start + 30 * minute
         var rows: List<Row> = emptyList()
+        var apps: List<Row> = emptyList()
         var denied: List<Row>? = null
         var failure: Throwable? = null
         Thread {
@@ -91,15 +107,23 @@ class CategoryWidgetTest {
                 dao.insert(StoredCategory(name = "Unused", color = 8, position = 1))
                 dao.setApps(id, dao.getApps().filter { it.applicationId == "game" }.map { it.appId })
                 dao.setLimit(StoredCategoryLimit(id, 60, 0))
+                dao.setAppLimit(StoredAppLimit(dao.getApps().first { it.applicationId == "game" }.appId, 45, 0))
                 close()
             }
             allow(AppOpsManager.MODE_ALLOWED)
-            rows = CategoryWidgetProvider.load(app, now)
+            rows = CategoryWidgetProvider().load(app, now)
+            apps = AppsWidgetProvider().load(app, now)
             allow(AppOpsManager.MODE_IGNORED)
-            denied = CategoryWidgetProvider.load(app, now)
+            denied = CategoryWidgetProvider().load(app, now)
         }.apply { setUncaughtExceptionHandler { _, e -> failure = e }; start(); join() }
         assertThat(failure).isNull()
         assertThat(rows).containsExactly(Row("Games", 7, 5 * minute, 60), Row("Others", null, 2 * minute, null)).inOrder()
         assertThat(denied).isEmpty()
+        assertThat(apps.map { it.copy(icon = null) })
+            .containsExactly(Row("game", null, 5 * minute, 45), Row("other", null, 2 * minute, null)).inOrder()
+        val row = AppsWidgetProvider().views(app, apps, 1).apply(app, FrameLayout(app)).findViewById<ViewGroup>(R.id.widget_rows)
+        assertThat(row.childCount).isEqualTo(1)
+        assertThat(row.findViewById<View>(R.id.widget_icon).visibility).isEqualTo(View.VISIBLE)
+        assertThat(row.findViewById<View>(R.id.widget_swatch).visibility).isEqualTo(View.GONE)
     }
 }

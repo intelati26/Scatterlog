@@ -150,6 +150,16 @@
                 android:resource="@xml/widget_categories" />
         </receiver>
 
+        <receiver android:name=".widget.AppsWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_apps_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_apps" />
+        </receiver>
+
     </application>
 
 </manifest>

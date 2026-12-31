@@ -142,6 +142,17 @@ class SourceAppUsageStatisticsActivity : AppUsageStatisticsActivity() {
                 lifecycleScope.launch(Dispatchers.IO) { LimitService.refresh(applicationContext) }
             }
 
+            R.id.menu_timer -> {
+                val enable = !item.isChecked
+                fun set(enabled: Boolean) {
+                    item.isChecked = enabled
+                    LimitService.setTimerEnabled(this, enabled)
+                    lifecycleScope.launch(Dispatchers.IO) { LimitService.refresh(applicationContext) }
+                }
+                set(enable)
+                if (enable) popupPermission.request(R.string.timer_permission_message) { set(false) }
+            }
+
             R.id.menu_digest_daily, R.id.menu_digest_weekly -> {
                 val enable = !item.isChecked
                 item.isChecked = enable
@@ -242,6 +253,7 @@ class SourceAppUsageStatisticsActivity : AppUsageStatisticsActivity() {
 
         super.onCreateOptionsMenu(menu)
         menu.findItem(R.id.menu_summary).isChecked = LimitService.isSummaryEnabled(this)
+        menu.findItem(R.id.menu_timer).isChecked = LimitService.isTimerEnabled(this)
         menu.findItem(R.id.menu_digest_daily).isChecked = DigestWorker.isEnabled(this, Granularity.DAY)
         menu.findItem(R.id.menu_digest_weekly).isChecked = DigestWorker.isEnabled(this, Granularity.WEEK)
         return true

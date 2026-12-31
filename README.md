@@ -22,13 +22,14 @@ Added in ScatterLog (since December 2026):
 - Optional daily and weekly digest in the morning
 - Optional bedtime reminder on the evenings you choose, shown while you are using the phone
 - Optional notification with today's usage and how often you checked the device
+- Optional floating timer with today's time in the app you are using
 - Import of exported databases, including those made by UsageDirectPlus
 - Import of the ZIP file exported by "App Usage - Manage/Track Usage" (not affiliated with that app)
 - Export as CSV tables for spreadsheets, on demand or on a schedule
 - History of installed and removed apps
 - Battery history with charge, temperature and charging times
 - Optional notification history that stays on the phone, with search
-- Widget with today's categories and their limits
+- Widgets with today's categories or most used apps, and their limits
 - Exports always include the most recent data
 
 From UsageDirectPlus and usageDirect:
@@ -43,8 +44,8 @@ From UsageDirectPlus and usageDirect:
 |---|---|
 | Usage access | Reading which apps were used, and when |
 | List of installed apps | App names and icons |
-| Display over other apps | Limit and bedtime popups. Optional: without it you get a notification |
-| Notifications, foreground service | Limits, bedtime and today's usage |
+| Display over other apps | Limit and bedtime popups, and the floating timer. Optional: without it reminders are notifications |
+| Notifications, foreground service | Limits, bedtime, today's usage and the floating timer |
 | Notification access | Notification history. Optional, and off until you allow it |
 | Run at startup | Keeping limits active after a restart |
 

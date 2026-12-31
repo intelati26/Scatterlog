@@ -31,7 +31,7 @@ import godau.fynn.usagedirectplus.category.CategoryActivity
 import godau.fynn.usagedirectplus.persistence.HistoryDatabase
 import godau.fynn.usagedirectplus.persistence.StoredCategory
 import godau.fynn.usagedirectplus.wrapper.UsageStatsManagerWrapper
-import godau.fynn.usagedirectplus.widget.CategoryWidgetProvider
+import godau.fynn.usagedirectplus.widget.TodayWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -47,7 +47,8 @@ import java.time.LocalDateTime
 /**
  * Watches which app is in front while the screen is on, and shows a popup over it once the app, its
  * category or the device as a whole is over the daily limit. Also shows the bedtime reminder. Runs only while a
- * limit or a bedtime is set or the user wants today's usage as a notification, which is what its permanent notification shows.
+ * limit or a bedtime is set or the user wants today's usage as a notification, which is what its permanent notification shows,
+ * or a timer on top of the app in use.
  */
 class LimitService : Service() {
 
@@ -56,7 +57,11 @@ class LimitService : Service() {
         val categories: Map<Long, StoredCategory>,
         val categoryOfApp: Map<String, Long>,
         val hiddenApps: Set<String>,
-        val bedtime: Bedtime
+        val bedtime: Bedtime,
+        /** Today's time per app, for the timer */
+        val usedByApp: MutableMap<String, Long>,
+        /** Hidden apps and home screens, which nobody means to spend time in */
+        val withoutTimer: Set<String>
     ) {
         /** What the time in an app counts towards, the most specific first. */
         fun targetsOf(applicationId: String): List<LimitTarget> = listOfNotNull(
@@ -69,6 +74,7 @@ class LimitService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var watching: Job? = null
     private lateinit var popup: LimitPopup
+    private lateinit var timer: FloatingTimer
 
     @Volatile
     private var summaryDue = 0L
@@ -82,6 +88,7 @@ class LimitService : Service() {
                 else -> {
                     watching?.cancel()
                     popup.dismiss()
+                    timer.hide()
                 }
             }
         }
@@ -98,6 +105,7 @@ class LimitService : Service() {
     override fun onCreate() {
         super.onCreate()
         popup = LimitPopup(this)
+        timer = FloatingTimer(this)
         createChannels(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(ONGOING_ID, ongoingNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -134,6 +142,7 @@ class LimitService : Service() {
         unregisterReceiver(batteryReceiver)
         scope.cancel()
         popup.dismiss()
+        timer.hide()
         super.onDestroy()
     }
 
@@ -151,11 +160,14 @@ class LimitService : Service() {
             var since = System.currentTimeMillis() - 6 * 60 * 60_000L
             var front: String? = null
             var lastTick = SystemClock.elapsedRealtime()
+            val timerEnabled = isTimerEnabled(this@LimitService)
+            if (!timerEnabled) withContext(Dispatchers.Main) { timer.hide() }
 
             while (isActive) {
                 val today = LocalDate.now().toEpochDay()
                 if (today != setup.tracker.day) {
                     setup.tracker.startDay(today, emptyMap())
+                    setup.usedByApp.clear()
                     summaryDue = 0
                 }
 
@@ -167,16 +179,25 @@ class LimitService : Service() {
                 val tick = SystemClock.elapsedRealtime()
                 val alerts = ArrayList<LimitTracker.Alert?>()
                 // A screen that lights up for a notification does not mean the last app is in use again
-                if (!getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+                val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+                if (!locked) {
+                    front?.let { setup.usedByApp.merge(it, tick - lastTick, Long::plus) }
                     for (target in front?.let(setup::targetsOf).orEmpty()) alerts += setup.tracker.onUse(target, tick - lastTick)
                 }
                 lastTick = tick
+                if (timerEnabled) {
+                    val app = front?.takeIf { !locked && it !in setup.withoutTimer }
+                    val used = app?.let(setup.usedByApp::get)
+                    withContext(Dispatchers.Main) {
+                        if (used != null && Settings.canDrawOverlays(this@LimitService)) timer.show(app, used) else timer.hide()
+                    }
+                }
                 remindOfBedtime(setup.bedtime, now, setup.tracker)
                 if (tick >= summaryDue) {
                     summaryDue = tick + SUMMARY_INTERVAL
                     val summary = TodaySummary.read(this@LimitService, setup.hiddenApps)
                     getSystemService(NotificationManager::class.java).notify(ONGOING_ID, ongoingNotification(summary))
-                    CategoryWidgetProvider.updateAll(this@LimitService)
+                    TodayWidgetProvider.updateAll(this@LimitService)
                     summary.checks?.let { alerts += setup.tracker.onTotal(LimitTarget.CHECKS, it.toLong()) }
                 }
                 val due = alerts.filterNotNull()
@@ -184,7 +205,8 @@ class LimitService : Service() {
                     saveAlerts(setup.tracker)
                     withContext(Dispatchers.Main) { show(due, setup) }
                 }
-                delay(INTERVAL)
+                // The timer has to notice sooner that another app is in front
+                delay(if (timerEnabled) TIMER_INTERVAL else INTERVAL)
             }
         }
     }
@@ -206,10 +228,12 @@ class LimitService : Service() {
             for (app in apps) app.categoryId?.let { categoryOfApp[app.applicationId] = it }
 
             val tracker = LimitTracker(limits, loadSnoozed(this))
+            val hidden = database.getUsageStatsDao().getHiddenApps().toSet()
             val setup = Setup(tracker, dao.getCategories().associateBy { it.id }, categoryOfApp,
-                database.getUsageStatsDao().getHiddenApps().toSet(), Bedtime.load(this))
+                hidden, Bedtime.load(this), HashMap(), hidden + homeScreens())
             val used = HashMap<LimitTarget, Long>()
             for (session in TodaySummary.sessions(this, System.currentTimeMillis())) {
+                setup.usedByApp.merge(session.packageName, session.endTime - session.beginTime, Long::plus)
                 for (target in setup.targetsOf(session.packageName)) {
                     used.merge(target, session.endTime - session.beginTime, Long::plus)
                 }
@@ -224,6 +248,11 @@ class LimitService : Service() {
             database.close()
         }
     }
+
+    private fun homeScreens(): Set<String> = packageManager
+        .queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
+        // Settings has one as well, for when there is no other yet
+        .filter { it.priority >= 0 }.map { it.activityInfo.packageName }.toSet()
 
     /** Several limits can be reached at once, but only one popup fits on the screen. */
     private fun show(alerts: List<LimitTracker.Alert>, setup: Setup) {
@@ -335,6 +364,7 @@ class LimitService : Service() {
 
     companion object {
         private const val INTERVAL = 3_000L
+        private const val TIMER_INTERVAL = 1_000L
         private const val SUMMARY_INTERVAL = 60_000L
         private const val ONGOING_ID = 1
         private const val ALERT_ID = 1000
@@ -402,8 +432,13 @@ class LimitService : Service() {
         fun setSummaryEnabled(context: Context, enabled: Boolean) =
             preferences(context).edit().putBoolean("summary", enabled).apply()
 
+        fun isTimerEnabled(context: Context) = preferences(context).getBoolean("timer", false)
+
+        fun setTimerEnabled(context: Context, enabled: Boolean) =
+            preferences(context).edit().putBoolean("timer", enabled).apply()
+
         private fun isNeededWithoutLimits(context: Context) =
-            isSummaryEnabled(context) || Bedtime.load(context).enabled || DeviceLimits.load(context).enabled
+            isSummaryEnabled(context) || isTimerEnabled(context) || Bedtime.load(context).enabled || DeviceLimits.load(context).enabled
 
         /** Starts or refreshes the service. Stops it once nothing needs it. Call off the main thread. */
         fun refresh(context: Context) {

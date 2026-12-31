@@ -189,6 +189,8 @@
     </plurals>
     <string name="limit_permission">Allow popups</string>
     <string name="limit_permission_message">To show the reminder on top of the app you are using, allow displaying over other apps. Without it you get a notification instead.</string>
+    <string name="timer_title">Floating timer</string>
+    <string name="timer_permission_message">To show today\'s time on top of the app you are using, allow displaying over other apps.</string>
     <string name="limit_open_settings">Open settings</string>
     <plurals name="limit_minutes">
         <item quantity="one">%1$d minute</item>
@@ -206,6 +208,15 @@
     <string name="export_settings_csv">Also export tables for spreadsheets (CSV)</string>
     <string name="export_format_csv">Tables for spreadsheets (CSV in a ZIP file), without hidden apps</string>
     <string name="widget_categories_name">Categories today</string>
+    <string name="widget_apps_name">Most used apps today</string>
+    <string name="widget_preview_total">1h 35m today</string>
+    <string name="widget_preview_app_1">Browser</string>
+    <string name="widget_preview_app_2">Camera</string>
+    <string name="widget_preview_category_1">Reading</string>
+    <string name="widget_preview_category_2">Games</string>
+    <string name="widget_preview_time_1">1h 10m</string>
+    <string name="widget_preview_time_2">25 minutes</string>
+    <string name="widget_under_a_minute">&lt; 1 minute</string>
     <string name="widget_time_of_limit">%1$s of %2$s</string>
     <string name="menu_import">Import database</string>
     <string name="import_message">Adds the history and categories from an exported database, or from the ZIP file that App Usage exports. Nothing you already have is removed.</string>
